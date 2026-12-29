@@ -47,17 +47,29 @@
     <div class="row">
       <label>标签宽度模式</label>
       <select id="mode">
-        <option value="auto">按标题宽度自适应（有最大宽度）</option>
+        <option value="auto">按标题自适应（含最小/最大宽度）</option>
         <option value="fixed">固定宽度</option>
       </select>
     </div>
     <div class="row">
-      <label>自适应模式：单个标签最大宽度（px）</label>
+      <label>按标题自适应模式：单个标签最小宽度（px）</label>
+      <input type="number" id="autoMin" min="30" max="600" step="1">
+    </div>
+    <div class="row">
+      <label>按标题自适应模式：单个标签最大宽度（px）</label>
       <input type="number" id="autoMax" min="60" max="600" step="10">
     </div>
     <div class="row">
-      <label>固定模式：每个标签宽度（px）</label>
+      <label>固定宽度模式：每个标签最小宽度（px）</label>
+      <input type="number" id="fixedMin" min="30" max="600" step="1">
+    </div>
+    <div class="row">
+      <label>固定宽度模式：每个标签最大宽度（px）</label>
       <input type="number" id="fixedW" min="60" max="600" step="10">
+    </div>
+    <div class="row">
+      <label>最近关闭容量（条，批量关闭算一条）</label>
+      <input type="number" id="closedLimit" min="1" max="200" step="1">
     </div>
     <div class="row">
       <label>标签栏颜色</label>

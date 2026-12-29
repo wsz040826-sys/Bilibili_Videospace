@@ -14,7 +14,9 @@
 
   const DEFAULT_SETTINGS = {
     tabWidthMode: 'auto',
+    tabWidthAutoMin: 44,
     tabWidthAutoMax: 220,
+    tabWidthFixedMin: 44,
     tabWidthFixed: 140,
     brandText: '工作台',
     closeShortcut: 'Alt+W',
@@ -32,6 +34,7 @@
     absorbSwitch: 'first',     // 同时收进多个视频：'last' 切到最后一个 / 'first' 保持第一个
     afterCloseAll: 'empty',    // 关完所有虚拟标签后：'empty' 显示空工作台 / 'closeTab' 关闭本页
     autoRestoreTabs: false,    // 下次启动工作台时是否自动恢复上次未关闭的虚拟标签页
+    closedLimit: 20,           // 最近关闭容量（条，批量关闭算一条）
   };
 
   let state = { tabs: [], active: null, hostTabId: null, closed: [] };
@@ -116,6 +119,10 @@
         font-size: 11px; color: var(--ws-muted, #9499a0); border-left: 2px solid var(--ws-accent, #fb7299); padding-left: 5px; }
       .group-label span { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .group-label small { font: inherit; font-variant-numeric: tabular-nums; }
+      .group-label .gclose { display: none; cursor: pointer; color: var(--ws-close, #7d838c); font-size: 14px; line-height: 1; padding: 0 2px; }
+      .group-label .gclose:hover { color: var(--ws-accent, #fb7299); }
+      .group-label:hover small { display: none; }
+      .group-label:hover .gclose { display: inline; }
       .tab, .ditem, .dgroup { user-select: none; }
       .tab.before { box-shadow: inset 3px 0 var(--ws-accent, #fb7299); }
       .tab.after { box-shadow: inset -3px 0 var(--ws-accent, #fb7299); }
@@ -123,7 +130,8 @@
       .drawer-list .after { box-shadow: inset 0 -3px var(--ws-accent, #fb7299); }
       .drawer-list.moving-groups .ditem { display: none; }
       .drawer-list.moving-groups .dgroup { position: static; cursor: grabbing; }
-      .reset-order { align-self: flex-end; margin: 0 10px 6px; padding: 2px 4px; font: inherit; font-size: 11px;
+      .drawer-head-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+      .reset-order { margin: 0; padding: 0 2px; font: inherit; font-size: 11px; line-height: 1; white-space: nowrap;
         cursor: pointer; color: var(--ws-accent, #fb7299); border: 0; background: transparent; }
       .reset-order:hover { text-decoration: underline; }
       .reset-order:disabled { cursor: default; opacity: .55; text-decoration: none; }
@@ -181,6 +189,12 @@
       .dgroup:hover { color: var(--ws-fg, #e5e6e8); }
       .dgroup .dgtoggle { width: 10px; font-size: 9px; }
       .dgroup .dgcount { margin-left: auto; opacity: .75; }
+      .dgroup .dgclose { display: none; margin-left: auto; cursor: pointer; color: var(--ws-close, #7d838c); font-size: 14px; line-height: 1; padding: 0 2px; }
+      .dgroup .dgclose:hover { color: var(--ws-accent, #fb7299); }
+      .dgroup:hover .dgcount { display: none; }
+      .dgroup:hover .dgclose { display: block; }
+      .drawer-list.searching .dgroup .dgclose,
+      .drawer-list.searching .dgroup:hover .dgclose { display: none; }
       .dnote { color: var(--ws-muted, #9499a0); font-size: 11px; padding: 2px 8px 8px; }
       .panel {
         position: fixed; top: 44px; right: 12px; width: 420px; max-height: 70vh;
@@ -234,12 +248,15 @@
         <div class="modal-head"><span>工作台设置</span><span class="modal-close" id="modalClose">×</span></div>
         <div class="modal-body">
           <div class="field"><label>左侧文字</label><input type="text" id="mBrand" maxlength="24"></div>
-          <div class="field"><label>标签宽度模式</label><select id="mMode"><option value="auto">按标题自适应（有最大宽度）</option><option value="fixed">固定宽度</option></select></div>
+          <div class="field"><label>标签宽度模式</label><select id="mMode"><option value="auto">按标题自适应（含最小/最大宽度）</option><option value="fixed">固定宽度</option></select></div>
+          <div class="field"><label>按标题自适应模式：单个标签最小宽度（px）</label><input type="number" id="mAutoMin" min="30" max="600" step="1"></div>
           <div class="field"><label>按标题自适应模式：单个标签最大宽度（px）</label><input type="number" id="mAutoMax" min="60" max="600" step="10"></div>
-          <div class="field"><label>固定宽度模式：每个标签宽度（px）</label><input type="number" id="mFixedW" min="60" max="600" step="10"></div>
+          <div class="field"><label>固定宽度模式：每个标签最小宽度（px）</label><input type="number" id="mFixedMin" min="30" max="600" step="1"></div>
+          <div class="field"><label>固定宽度模式：每个标签最大宽度（px）</label><input type="number" id="mFixedW" min="60" max="600" step="10"></div>
           <div class="field"><label>标签栏颜色</label><div class="row-inline"><select id="mBarTheme"><option value="page">跟随当前页面设置</option><option value="system">跟随浏览器深浅色</option><option value="fixed">固定颜色</option></select><input type="color" id="mBarColor" title="固定颜色（仅“固定颜色”模式生效）"></div></div>
           <div class="field"><label>关闭当前虚拟标签（快捷键）</label><input type="text" id="mCloseShortcut" placeholder="Alt+W"></div>
           <div class="field"><label>恢复刚关闭的虚拟标签（快捷键）</label><input type="text" id="mRestoreShortcut" placeholder="Alt+T"></div>
+          <div class="field"><label>最近关闭容量（条，批量关闭算一条）</label><input type="number" id="mClosedLimit" min="1" max="200" step="1"></div>
           <div class="field"><label>垂直标签页（快捷键）</label><input type="text" id="mDrawerShortcut" placeholder="Alt+Q"></div>
           <div class="field"><label><input type="checkbox" id="mDrawerCover"> 垂直标签页显示封面缩略图</label><div class="hint">用 B 站 CDN 的 160×96 缩略图，几十个标签也只占几 MB。</div></div>
           <div class="field"><label>浏览器原生打开（工作台不拦截）</label><select id="mNativeMod"><option value="ctrl">Ctrl / Cmd + 点击</option><option value="shift">Shift + 点击</option><option value="alt">Alt + 点击（Chrome 会吞掉）</option><option value="none">不设置</option></select></div>
@@ -262,7 +279,10 @@
       <aside class="drawer" id="drawer">
         <div class="drawer-head">
           <span>工作台 · <b id="drawerCount">0</b> 个标签</span>
-          <span class="drawer-close" id="drawerClose" title="关闭（Esc）">×</span>
+          <span class="drawer-head-actions">
+            <button type="button" id="resetOrder" class="reset-order" hidden>恢复默认组序</button>
+            <span class="drawer-close" id="drawerClose" title="关闭（Esc）">×</span>
+          </span>
         </div>
         <div class="drawer-search"><input id="drawerSearch" type="text" placeholder="搜索标题 / UP 主 / BV 号" autocomplete="off"></div>
         <div class="drawer-modes" id="drawerModes">
@@ -270,7 +290,6 @@
           <span class="dmode" data-mode="follow">关注分组</span>
           <span class="dmode" data-mode="up">UP 主</span>
         </div>
-        <button type="button" id="resetOrder" class="reset-order" hidden>恢复默认组序</button>
         <div class="drawer-list" id="drawerList"></div>
         <div class="drawer-resize" id="drawerResize" title="拖动调整宽度"></div>
       </aside>
@@ -648,15 +667,19 @@
   }
 
   function applyTabWidthStyle() {
+    const autoMin = Math.max(30, Number(settings.tabWidthAutoMin) || 44);
     const max = Math.max(60, Number(settings.tabWidthAutoMax) || 220);
     const fixed = Math.max(60, Number(settings.tabWidthFixed) || 140);
+    const fixedMin = Math.max(30, Number(settings.tabWidthFixedMin) || 44);
     shadow.querySelectorAll('.tab').forEach((el) => {
       if (settings.tabWidthMode === 'fixed') {
         el.style.width = fixed + 'px';
         el.style.maxWidth = fixed + 'px';
+        el.style.minWidth = Math.min(fixed, fixedMin) + 'px';
       } else {
         el.style.width = 'auto';
         el.style.maxWidth = max + 'px';
+        el.style.minWidth = Math.min(max, autoMin) + 'px';
       }
     });
   }
@@ -726,7 +749,15 @@
         name.textContent = g.name;
         const count = document.createElement('small');
         count.textContent = g.tabs.length;
-        label.append(name, count);
+        const close = document.createElement('span');
+        close.className = 'gclose';
+        close.textContent = '×';
+        close.title = '关闭该组内所有标签';
+        close.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          closeGroupTabs(g);
+        });
+        label.append(name, count, close);
         tabsEl.appendChild(label);
       }
       const el = document.createElement('span');
@@ -816,6 +847,8 @@
   let loadingFollow = false;
   let followFailed = false;
   const foldedGroups = new Set();
+  const drawerRowCache = new Map(); // bvid -> 复用行节点，避免每次打开抽屉都重建缩略图
+  const drawerGroupHeadCache = new Map(); // group key -> 复用组头节点
 
   // B站 封面 CDN 支持 @<宽>w_<高>h_<裁切>c.<格式>，必须缩到 160×96 再用：
   // 一张 1146×716 的原图解压后约 3 MB，70 个标签能吃掉几百 MB，缩略图只要 0.06 MB。
@@ -858,25 +891,18 @@
     });
   }
 
-  function makeDrawerRow(t, group = '') {
+  function createDrawerRow() {
     const row = document.createElement('div');
-    row.className = 'ditem' + (t.bvid === state.active ? ' active' : '');
-    row.dataset.bvid = t.bvid;
-    row.dataset.group = group;
+    row.className = 'ditem';
     const img = document.createElement('img');
     img.draggable = false;
     img.className = 'dcover';
     img.loading = 'lazy';
     img.decoding = 'async';
     img.alt = '';
-    const src = coverThumb(t.cover);
-    if (src) img.src = src;
-    else img.style.visibility = 'hidden';
     img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
     const title = document.createElement('div');
     title.className = 'dtitle';
-    title.textContent = tabLabel(t);
-    title.title = tabLabel(t);
     const close = document.createElement('span');
     close.className = 'dclose';
     close.textContent = '×';
@@ -884,50 +910,133 @@
     row.appendChild(img);
     row.appendChild(title);
     row.appendChild(close);
+    row._cover = img;
+    row._title = title;
     row.addEventListener('click', (ev) => {
+      const bvid = row.dataset.bvid;
+      if (!bvid) return;
       if (ev.target === close) {
         ev.stopPropagation();
-        removeTab(t.bvid);
+        removeTab(bvid);
         return;
       }
-      switchTo(t.bvid);
+      switchTo(bvid);
       closeDrawer();
     });
     return row;
   }
 
-  function appendGroup(list, g) {
-    const folded = foldedGroups.has(g.key);
+  function updateDrawerRow(row, t, group = '') {
+    row.dataset.bvid = t.bvid;
+    row.dataset.group = group;
+    row.classList.toggle('active', t.bvid === state.active);
+    const img = row._cover;
+    const src = coverThumb(t.cover);
+    if (src) {
+      if (img.getAttribute('src') !== src) {
+        img.src = src;
+        img.style.visibility = '';
+      }
+    } else {
+      if (img.hasAttribute('src')) img.removeAttribute('src');
+      img.style.visibility = 'hidden';
+    }
+    const label = tabLabel(t);
+    row._title.textContent = label;
+    row._title.title = label;
+  }
+
+  function drawerRowFor(t, group = '') {
+    let row = drawerRowCache.get(t.bvid);
+    if (!row) {
+      row = createDrawerRow();
+      drawerRowCache.set(t.bvid, row);
+    }
+    updateDrawerRow(row, t, group);
+    return row;
+  }
+
+  function createGroupHead() {
     const head = document.createElement('div');
-    head.className = 'dgroup' + (folded ? ' folded' : '');
-    head.dataset.group = g.key;
+    head.className = 'dgroup';
     const toggle = document.createElement('span');
     toggle.className = 'dgtoggle';
-    toggle.textContent = folded ? '▸' : '▾';
     const name = document.createElement('span');
     name.className = 'dgname';
-    name.textContent = g.name;
     const count = document.createElement('span');
     count.className = 'dgcount';
-    count.textContent = String(g.tabs.length);
+    const close = document.createElement('span');
+    close.className = 'dgclose';
+    close.textContent = '×';
+    close.title = '关闭该组内所有标签';
     head.appendChild(toggle);
     head.appendChild(name);
     head.appendChild(count);
-    head.title = (folded ? '展开' : '折叠') + ' · 长按并拖动调整组序';
-    head.addEventListener('click', () => {
-      if (folded) foldedGroups.delete(g.key);
-      else foldedGroups.add(g.key);
+    head.appendChild(close);
+    head._toggle = toggle;
+    head._name = name;
+    head._count = count;
+    head._close = close;
+    head.addEventListener('click', (ev) => {
+      const key = head.dataset.group;
+      if (!key) return;
+      if (ev.target === close) {
+        ev.stopPropagation();
+        if (!shadow.getElementById('drawerSearch').value.trim()) closeGroupByKey(key);
+        return;
+      }
+      if (foldedGroups.has(key)) foldedGroups.delete(key);
+      else foldedGroups.add(key);
       drawerCursor = -1;
       renderDrawer();
     });
-    list.appendChild(head);
-    if (folded) return;
-    for (const t of g.tabs) list.appendChild(makeDrawerRow(t, g.key));
+    return head;
   }
 
-  function renderDrawer() {
+  function updateGroupHead(head, g) {
+    const folded = foldedGroups.has(g.key);
+    head.dataset.group = g.key;
+    head.classList.toggle('folded', folded);
+    head._toggle.textContent = folded ? '▸' : '▾';
+    head._name.textContent = g.name;
+    head._count.textContent = String(g.tabs.length);
+    head.title = (folded ? '点击展开' : '点击折叠') + ' · 长按并拖动调整组序';
+  }
+
+  function drawerGroupHeadFor(g) {
+    let head = drawerGroupHeadCache.get(g.key);
+    if (!head) {
+      head = createGroupHead();
+      drawerGroupHeadCache.set(g.key, head);
+    }
+    updateGroupHead(head, g);
+    return head;
+  }
+
+  function pruneDrawerCache() {
+    const live = new Set(state.tabs.map((t) => t.bvid));
+    for (const [bvid, row] of drawerRowCache) {
+      if (live.has(bvid)) continue;
+      row.remove();
+      drawerRowCache.delete(bvid);
+    }
+    if (!groupedMode(state.sortMode)) {
+      for (const [, head] of drawerGroupHeadCache) head.remove();
+      drawerGroupHeadCache.clear();
+      return;
+    }
+    const liveGroups = new Set(tabGroups(state).map((g) => g.key));
+    for (const [key, head] of drawerGroupHeadCache) {
+      if (liveGroups.has(key)) continue;
+      head.remove();
+      drawerGroupHeadCache.delete(key);
+    }
+  }
+
+  function renderDrawer(scrollActive = false) {
     if (sortDrag) { renderAfterDrag = true; return; }
     const list = drawerList;
+    const prevScroll = list.scrollTop;
     const q = shadow.getElementById('drawerSearch').value.trim().toLowerCase();
     shadow.getElementById('drawerCount').textContent = state.tabs.length;
     shadow.querySelectorAll('.dmode').forEach(el => {
@@ -938,8 +1047,10 @@
     const reset = shadow.getElementById('resetOrder');
     reset.hidden = !groupedMode(state.sortMode);
     reset.disabled = !!q || !state.groupOrder?.[state.sortMode] || !groupDataReady(state);
+    pruneDrawerCache();
     list.textContent = '';
     list.classList.toggle('no-cover', settings.drawerCover === false);
+    list.classList.toggle('searching', !!q);
     const items = state.tabs.filter((t) => {
       if (!q) return true;
       return [tabLabel(t), t.bvid].join(' ').toLowerCase().includes(q);
@@ -953,7 +1064,7 @@
       return;
     }
     if (!groupedMode(state.sortMode)) {
-      items.forEach(t => list.appendChild(makeDrawerRow(t)));
+      items.forEach(t => list.appendChild(drawerRowFor(t)));
     } else {
       const follow = state.sortMode === 'follow';
       if (q || !groupDataReady(state) || (follow && (loadingFollow || followFailed || !state.followIndex?.loggedIn))) {
@@ -964,11 +1075,19 @@
           !groupDataReady(state) || loadingFollow ? '正在读取分组资料…' : '未登录 B 站，全部归入未分组';
         list.appendChild(note);
       }
-      for (const g of tabGroups({ ...state, tabs: items })) appendGroup(list, g);
+      for (const g of tabGroups({ ...state, tabs: items })) {
+        list.appendChild(drawerGroupHeadFor(g));
+        if (foldedGroups.has(g.key)) continue;
+        for (const t of g.tabs) list.appendChild(drawerRowFor(t, g.key));
+      }
     }
     markCursor(list);
-    const activeRow = list.querySelector('.ditem.active');
-    if (activeRow) scrollRowIntoView(list, activeRow);
+    if (scrollActive) {
+      const activeRow = list.querySelector('.ditem.active');
+      if (activeRow) scrollRowIntoView(list, activeRow);
+    } else {
+      list.scrollTop = prevScroll;
+    }
   }
 
   async function ensureTabInfo() {
@@ -1005,7 +1124,7 @@
     drawerCursor = -1;
     shadow.getElementById('drawerBack').classList.add('show');
     applyDrawerWidth();
-    renderDrawer();
+    renderDrawer(true);
     dlog('drawer open', state.tabs.length, state.sortMode);
     await ensureTabInfo();
     if (state.sortMode === 'follow') {
@@ -1108,6 +1227,24 @@
       sendBg({ type: 'CLOSE_WORKSPACE' });
     }
     dlog('remove tab', bvid);
+  }
+
+  async function closeGroupTabs(g) {
+    if (!g || !g.tabs.length) return;
+    const bvids = g.tabs.map((t) => t.bvid);
+    if (bvids.includes(state.active)) cancelSwitch();
+    const resp = await sendBg({ type: 'CLOSE_GROUP', bvids });
+    if (resp && resp.state) { state = { closed: [], ...resp.state }; render(); }
+    if (resp && resp.switchTo) switchTo(resp.switchTo);
+    if (!state.tabs.length && settings.afterCloseAll === 'closeTab') {
+      sendBg({ type: 'CLOSE_WORKSPACE' });
+    }
+    dlog('close group', bvids.length);
+  }
+
+  function closeGroupByKey(key) {
+    const g = tabGroups(state).find((x) => x.key === key);
+    if (g) closeGroupTabs(g);
   }
 
   async function restoreClosed() {
@@ -1332,7 +1469,7 @@
   }, true);
   drawerList.addEventListener('pointerdown', e => {
     ignoreDrawerClick = false;
-    if (e.button !== 0 || !e.isPrimary || e.target.closest('.dclose') || sortDrag) return;
+    if (e.button !== 0 || !e.isPrimary || e.target.closest('.dclose, .dgclose') || sortDrag) return;
     const el = e.target.closest('.ditem, .dgroup');
     if (!el || shadow.getElementById('drawerSearch').value.trim()) return;
     if (groupedMode(state.sortMode) && !groupDataReady(state)) return;
@@ -1562,13 +1699,16 @@
     m.classList.toggle('dark', pageLooksDark());
     shadow.getElementById('mBrand').value = settings.brandText || '';
     shadow.getElementById('mMode').value = settings.tabWidthMode;
+    shadow.getElementById('mAutoMin').value = settings.tabWidthAutoMin;
     shadow.getElementById('mAutoMax').value = settings.tabWidthAutoMax;
+    shadow.getElementById('mFixedMin').value = settings.tabWidthFixedMin;
     shadow.getElementById('mFixedW').value = settings.tabWidthFixed;
     shadow.getElementById('mBarTheme').value = settings.barTheme || 'page';
     shadow.getElementById('mBarColor').value = settings.barColor || '#18191c';
     shadow.getElementById('mBarColor').disabled = (settings.barTheme || 'page') !== 'fixed';
     shadow.getElementById('mCloseShortcut').value = settings.closeShortcut;
     shadow.getElementById('mRestoreShortcut').value = settings.restoreShortcut;
+    shadow.getElementById('mClosedLimit').value = settings.closedLimit;
     shadow.getElementById('mDrawerShortcut').value = settings.drawerShortcut;
     shadow.getElementById('mDrawerCover').checked = settings.drawerCover !== false;
     shadow.getElementById('mNativeMod').value = settings.nativeTabModifier;
@@ -1586,15 +1726,20 @@
     shadow.getElementById('modalBack').classList.remove('show');
   }
   async function saveSettings() {
+    const autoMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mAutoMax').value) || 220));
+    const fixedMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mFixedW').value) || 140));
     const next = {
       brandText: String(shadow.getElementById('mBrand').value || '').trim(),
       tabWidthMode: shadow.getElementById('mMode').value === 'fixed' ? 'fixed' : 'auto',
-      tabWidthAutoMax: Math.min(600, Math.max(60, Number(shadow.getElementById('mAutoMax').value) || 220)),
-      tabWidthFixed: Math.min(600, Math.max(60, Number(shadow.getElementById('mFixedW').value) || 140)),
+      tabWidthAutoMin: Math.min(autoMax, Math.max(30, Number(shadow.getElementById('mAutoMin').value) || 44)),
+      tabWidthAutoMax: autoMax,
+      tabWidthFixedMin: Math.min(fixedMax, Math.max(30, Number(shadow.getElementById('mFixedMin').value) || 44)),
+      tabWidthFixed: fixedMax,
       barTheme: ['page', 'system', 'fixed'].includes(shadow.getElementById('mBarTheme').value) ? shadow.getElementById('mBarTheme').value : 'page',
       barColor: /^#[0-9a-f]{6}$/i.test(shadow.getElementById('mBarColor').value) ? shadow.getElementById('mBarColor').value : '#18191c',
       closeShortcut: String(shadow.getElementById('mCloseShortcut').value || '').trim() || 'Alt+W',
       restoreShortcut: String(shadow.getElementById('mRestoreShortcut').value || '').trim() || 'Alt+T',
+      closedLimit: Math.min(200, Math.max(1, Math.round(Number(shadow.getElementById('mClosedLimit').value) || 20))),
       drawerShortcut: String(shadow.getElementById('mDrawerShortcut').value || '').trim() || 'Alt+Q',
       drawerWidth: Math.round(Number(settings.drawerWidth) || 260),
       drawerCover: shadow.getElementById('mDrawerCover').checked,
