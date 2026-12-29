@@ -778,8 +778,8 @@
   }
 
   // ---------- 标签栏横向滚动 ----------
-  // 标签挤到窄于 62px 后不再压缩，改为横向滚动（Shift+滚轮是 Chromium 原生行为，
-  // 这里只负责：把当前标签滚进视野、两端渐隐、提示两端各藏了几个）。
+  // 标签挤到窄于 62px 后不再压缩，改为横向滚动（滚轮在标签栏上直接横向滚动，
+  // Shift+滚轮切换标签/整组；这里负责滚动辅助：把当前标签滚进视野、两端渐隐、提示两端各藏了几个）。
   function updateOverflowHints() {
     const cL = shadow.getElementById('cntL');
     const cR = shadow.getElementById('cntR');
@@ -875,6 +875,7 @@
   function createDrawerRow() {
     const row = document.createElement('div');
     row.className = 'ditem';
+    row.draggable = true;
     const img = document.createElement('img');
     img.draggable = false;
     img.className = 'dcover';
@@ -888,6 +889,7 @@
     close.className = 'dclose';
     close.textContent = '×';
     close.title = '从工作台移除';
+    close.addEventListener('mousedown', e => e.preventDefault());
     row.appendChild(img);
     row.appendChild(title);
     row.appendChild(close);
@@ -903,6 +905,10 @@
       }
       switchTo(bvid);
       closeDrawer();
+    });
+    row.addEventListener('dragstart', ev => startDrawerRowDrag(ev, row));
+    row.addEventListener('dragend', ev => {
+      if (sortDrag?.el === row && sortDrag.id !== undefined) finishDrag(false, ev.dataTransfer?.dropEffect !== 'none');
     });
     return row;
   }
@@ -1048,12 +1054,14 @@
       items.forEach(t => list.appendChild(drawerRowFor(t)));
     } else {
       const follow = state.sortMode === 'follow';
-      if (q || !groupDataReady(state) || (follow && (loadingFollow || followFailed || !state.followIndex?.loggedIn))) {
+      const dataReady = groupDataReady(state);
+      // 已有缓存时后台静默刷新即可，不要插入“正在读取分组资料…”把整组顶下去闪一下。
+      if (q || !dataReady || (follow && (followFailed || (!loadingFollow && !state.followIndex?.loggedIn)))) {
         const note = document.createElement('div');
         note.className = 'dnote';
         note.textContent = q ? '搜索时暂停拖动排序' :
           follow && followFailed ? '读取关注分组失败，重新打开列表可重试' :
-          !groupDataReady(state) || loadingFollow ? '正在读取分组资料…' : '未登录 B 站，全部归入未分组';
+          !dataReady ? '正在读取分组资料…' : '未登录 B 站，全部归入未分组';
         list.appendChild(note);
       }
       for (const g of tabGroups({ ...state, tabs: items })) {
@@ -1069,6 +1077,14 @@
     } else {
       list.scrollTop = prevScroll;
     }
+  }
+
+  // 抽屉里只有组头还用指针长按拖动；视频行使用原生拖放，这样既能组内排序，也能拖到 Edge 标签栏。
+  function canStartDrawerDrag() {
+    if (disabled || sortDrag) return false;
+    if (shadow.getElementById('drawerSearch').value.trim()) return false;
+    if (groupedMode(state.sortMode) && !groupDataReady(state)) return false;
+    return true;
   }
 
   async function ensureTabInfo() {
@@ -1199,6 +1215,20 @@
     postSwitch(bvid, p);
   }
 
+  function switchByWheel(dir) {
+    if (disabled || !state.tabs.length) return;
+    if (groupedMode(state.sortMode) && groupDataReady(state)) {
+      const groups = tabGroups(state);
+      const idx = groups.findIndex(g => g.tabs.some(t => t.bvid === state.active));
+      const group = idx >= 0 ? groups[idx + dir] : null;
+      if (group) switchTo(group.tabs[0].bvid);
+      return;
+    }
+    const idx = state.tabs.findIndex(t => t.bvid === state.active);
+    const tab = idx >= 0 ? state.tabs[idx + dir] : null;
+    if (tab) switchTo(tab.bvid);
+  }
+
   async function removeTab(bvid) {
     if (bvid === state.active) cancelSwitch();
     const resp = await sendBg({ type: 'CLOSE_TAB', bvid });
@@ -1319,17 +1349,29 @@
     }
   }, true);
 
-  // 顶栏使用原生拖放，保留 Edge 对 URL 的处理。抽屉用指针事件区分单击和长按。
-  function startTabDrag(ev, el, tab) {
-    if (disabled || sortDrag) { ev.preventDefault(); return; }
+  // 顶栏和抽屉视频行都使用原生拖放，保留 Edge 对 URL 的处理（拖到浏览器标签栏可开新标签）。
+  // 抽屉组头仍是长按后的指针拖动，用于整组排序。
+  function beginNativeTabDrag(ev, el, tab, top, imageX, imageY) {
     const url = videoUrl(tab.bvid, tab.p);
-    sortDrag = { top: true, el, mode: state.sortMode, action: 'tab', source: tab.bvid, id: ++dragId };
+    const id = ++dragId;
+    sortDrag = { top, el, mode: state.sortMode, action: 'tab', source: tab.bvid, group: el.dataset.group, id };
     ev.dataTransfer.effectAllowed = 'all';
     ev.dataTransfer.setData('text/uri-list', url);
     ev.dataTransfer.setData('text/plain', url);
-    ev.dataTransfer.setDragImage(el, 20, 16);
+    ev.dataTransfer.setDragImage(el, imageX, imageY);
     el.classList.add('dragging');
-    sendBg({ type: 'DRAG_OUT_ARM', bvid: tab.bvid, dragId });
+    sendBg({ type: 'DRAG_OUT_ARM', bvid: tab.bvid, dragId: id });
+  }
+
+  function startTabDrag(ev, el, tab) {
+    if (disabled || sortDrag) { ev.preventDefault(); return; }
+    beginNativeTabDrag(ev, el, tab, true, 20, 16);
+  }
+
+  function startDrawerRowDrag(ev, el) {
+    const tab = state.tabs.find(t => t.bvid === el.dataset.bvid);
+    if (!tab || !canStartDrawerDrag()) { ev.preventDefault(); return; }
+    beginNativeTabDrag(ev, el, tab, false, 24, 12);
   }
 
   function locateDrop(d, x, y) {
@@ -1408,7 +1450,7 @@
       drawerList.style.paddingTop = '';
       drawerList.scrollTop = d.scrollTop;
     }
-    if (d.top) {
+    if (d.id !== undefined) {
       // 页面内的 drop 永远不移除标签。页面外沿用原生页创建确认，不能只看光标效果。
       sendBg({ type: 'DRAG_OUT_END', bvid: d.source, dragId: d.id, cancelled: !waitForNative }).then(resp => {
         if (!commit && resp?.ok) removeTab(d.source);
@@ -1427,17 +1469,17 @@
   }
 
   window.addEventListener('dragover', e => {
-    if (!sortDrag?.top) return;
+    if (sortDrag?.id === undefined) return;
     e.preventDefault();
     e.stopPropagation();
     previewDrop(e.clientX, e.clientY);
     e.dataTransfer.dropEffect = sortDrag.target ? 'move' : 'none';
   }, true);
   window.addEventListener('dragleave', e => {
-    if (sortDrag?.top && !e.relatedTarget) previewDrop(-1, -1);
+    if (sortDrag?.id !== undefined && !e.relatedTarget) previewDrop(-1, -1);
   }, true);
   window.addEventListener('drop', e => {
-    if (!sortDrag?.top) return;
+    if (sortDrag?.id === undefined) return;
     e.preventDefault();
     e.stopPropagation();
     locateDrop(sortDrag, e.clientX, e.clientY);
@@ -1452,9 +1494,7 @@
     ignoreDrawerClick = false;
     if (e.button !== 0 || !e.isPrimary || e.target.closest('.dclose, .dgclose') || sortDrag) return;
     const el = e.target.closest('.ditem, .dgroup');
-    if (!el || shadow.getElementById('drawerSearch').value.trim()) return;
-    if (groupedMode(state.sortMode) && !groupDataReady(state)) return;
-    if (state.sortMode === 'follow' && (loadingFollow || followFailed)) return;
+    if (!el || !el.classList.contains('dgroup') || !canStartDrawerDrag()) return;
     pendingPress = { el, x: e.clientX, y: e.clientY, time: e.timeStamp, id: e.pointerId };
   });
 
@@ -1497,7 +1537,7 @@
   }, true);
   function cancelDrawerDrag() {
     pendingPress = null;
-    if (sortDrag && !sortDrag.top) finishDrag(false);
+    if (sortDrag && sortDrag.pointer !== undefined && !sortDrag.top) finishDrag(false);
   }
   drawerList.addEventListener('lostpointercapture', cancelDrawerDrag);
   window.addEventListener('pointercancel', cancelDrawerDrag, true);
@@ -1836,10 +1876,40 @@
   shadow.getElementById('cntL').addEventListener('click', () => openDrawer());
   shadow.getElementById('cntR').addEventListener('click', () => openDrawer());
   tabsEl.addEventListener('scroll', () => updateOverflowHints(), { passive: true });
-  // Shift+滚轮：Chromium 一般会在浏览器进程里把纵向滚轮转成横向 deltaX（那时 deltaX 非 0，
-  // 交给原生滚动）；少数环境转不过来，这里补一条兜底，两条路径不会重复滚动。
+  // 普通滚轮在标签栏上直接横向滚动；Shift+滚轮一次切换相邻标签，
+  // 分组模式下按整组切换（跳到相邻组的第一个标签）。
+  let wheelAcc = 0, wheelDir = 0, wheelLastAt = 0, wheelSwitchAt = 0;
   tabsEl.addEventListener('wheel', (e) => {
-    if (!e.shiftKey || e.deltaX || !e.deltaY) return;
+    if (e.ctrlKey || e.metaKey) return;
+    if (e.shiftKey) {
+      const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (!raw) return;
+      e.preventDefault();
+      if (!state.tabs.length || sortDrag) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+      const delta = raw * unit;
+      const dir = delta > 0 ? 1 : -1;
+      const now = e.timeStamp || performance.now();
+      if (dir !== wheelDir || now - wheelLastAt > 300) wheelAcc = 0;
+      wheelDir = dir;
+      wheelLastAt = now;
+      if (Math.abs(delta) >= 50) {
+        if (now - wheelSwitchAt < 40) return;
+        wheelAcc = 0;
+        wheelSwitchAt = now;
+        switchByWheel(dir);
+      } else {
+        // 触控板一次滑动会拆成很多小 delta，累计到一格再切换；惯性阶段不连续切。
+        if (now - wheelSwitchAt < 320) { wheelAcc = 0; return; }
+        wheelAcc += delta;
+        if (Math.abs(wheelAcc) < 50) return;
+        wheelAcc = 0;
+        wheelSwitchAt = now;
+        switchByWheel(dir);
+      }
+      return;
+    }
+    if (e.deltaX || !e.deltaY) return;
     const max = tabsEl.scrollWidth - tabsEl.clientWidth;
     if (max <= 0) return;
     e.preventDefault();
