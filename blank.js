@@ -4,7 +4,9 @@ const STATE_KEY = 'biliWsState';
 const SETTINGS_KEY = 'biliWsSettings';
 const DEFAULTS = {
   tabWidthMode: 'auto',
+  tabWidthAutoMin: 44,
   tabWidthAutoMax: 220,
+  tabWidthFixedMin: 44,
   tabWidthFixed: 140,
   brandText: '工作台',
   closeShortcut: 'Alt+W',
@@ -19,6 +21,7 @@ const DEFAULTS = {
   absorbSwitch: 'first',
   afterCloseAll: 'empty',
   autoRestoreTabs: false,
+  closedLimit: 20,
 };
 
 let settings = { ...DEFAULTS };
@@ -29,19 +32,37 @@ const bvidOf = (s) => {
   return m ? m[0] : null;
 };
 
+// “最近关闭”的条目可以是单个标签，也可以是一次关闭的一组标签。
+function closedEntryItems(entry) {
+  if (!entry || typeof entry !== 'object') return [];
+  if (Array.isArray(entry.items)) return entry.items.filter((t) => t && typeof t.bvid === 'string' && t.bvid);
+  return typeof entry.bvid === 'string' && entry.bvid ? [entry] : [];
+}
+
 // 同一个视频只显示最新一次关闭记录（旧状态里可能有重复项）。
 function uniqueClosed(list) {
   const arr = Array.isArray(list) ? list : [];
   const seen = new Set();
   const out = [];
   for (let i = arr.length - 1; i >= 0; i--) {
-    const it = arr[i];
-    if (!it || typeof it.bvid !== 'string' || !it.bvid || seen.has(it.bvid)) continue;
-    seen.add(it.bvid);
-    out.push(it);
+    const entry = arr[i];
+    const raw = Array.isArray(entry?.items) ? entry.items : [entry];
+    const kept = [];
+    for (let j = raw.length - 1; j >= 0; j--) {
+      const it = raw[j];
+      if (!it || typeof it.bvid !== 'string' || !it.bvid || seen.has(it.bvid)) continue;
+      seen.add(it.bvid);
+      kept.push(it);
+    }
+    kept.reverse();
+    if (!kept.length) continue;
+    if (Array.isArray(entry?.items) && kept.length > 1) out.push({ ...entry, items: kept });
+    else out.push(kept[0]);
   }
   return out.reverse();
 }
+
+const expandedClosed = new Set();
 
 function applyBarHeight() {
   document.documentElement.style.setProperty('--bar-h', '30px');
@@ -103,7 +124,61 @@ async function render() {
   h.className = 'hint';
   h.textContent = '最近关闭 · ' + settings.restoreShortcut + ' 全部重新打开';
   box.appendChild(h);
-  closed.slice().reverse().forEach((item) => {
+  const limit = Math.max(1, Math.min(200, Number(settings.closedLimit) || 20));
+  closed.slice(-limit).reverse().forEach((entry, index) => {
+    const items = closedEntryItems(entry);
+    if (!items.length) return;
+    if (Array.isArray(entry.items) && items.length > 1) {
+      const id = entry.id || ('index-' + index);
+      const expanded = expandedClosed.has(id);
+      const row = document.createElement('div');
+      row.className = 'item group';
+      const t = document.createElement('span');
+      t.className = 't';
+      t.textContent = (expanded ? '▾ ' : '▸ ') + items.length + ' 个标签 · ' + videoTitle(items[0]);
+      t.title = items.map((x) => videoTitle(x)).join('\n');
+      const b = document.createElement('span');
+      b.className = 'r';
+      b.textContent = '恢复全部';
+      b.title = '恢复这一组关闭的全部标签';
+      row.appendChild(t);
+      row.appendChild(b);
+      row.addEventListener('click', () => {
+        if (expandedClosed.has(id)) expandedClosed.delete(id);
+        else expandedClosed.add(id);
+        render();
+      });
+      b.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        if (!entry.id) return;
+        const resp = await chrome.runtime.sendMessage({ type: 'RESTORE_GROUP', id: entry.id }).catch(() => null);
+        if (resp && resp.ok) {
+          const tab = resp.state.tabs.find((x) => x.bvid === resp.bvid);
+          if (tab) location.href = videoUrl(tab.bvid, tab.p);
+        }
+      });
+      box.appendChild(row);
+      if (!expanded) return;
+      items.forEach((item) => {
+        const sub = document.createElement('div');
+        sub.className = 'item sub';
+        const subTitle = document.createElement('span');
+        subTitle.className = 't';
+        subTitle.textContent = videoTitle(item);
+        const sb = document.createElement('span');
+        sb.className = 'r';
+        sb.textContent = '恢复';
+        sub.appendChild(subTitle);
+        sub.appendChild(sb);
+        sub.addEventListener('click', async () => {
+          const resp = await chrome.runtime.sendMessage({ type: 'RESTORE_BVID', bvid: item.bvid }).catch(() => null);
+          if (resp && resp.ok) location.href = videoUrl(item.bvid, item.p);
+        });
+        box.appendChild(sub);
+      });
+      return;
+    }
+    const item = items[0];
     const row = document.createElement('div');
     row.className = 'item';
     const t = document.createElement('span');
@@ -133,13 +208,16 @@ function openInput() {
 function openSettings() {
   $('mBrand').value = settings.brandText || '';
   $('mMode').value = settings.tabWidthMode;
+  $('mAutoMin').value = settings.tabWidthAutoMin;
   $('mAutoMax').value = settings.tabWidthAutoMax;
+  $('mFixedMin').value = settings.tabWidthFixedMin;
   $('mFixedW').value = settings.tabWidthFixed;
   $('mBarTheme').value = settings.barTheme || 'page';
   $('mBarColor').value = settings.barColor || '#18191c';
   $('mBarColor').disabled = (settings.barTheme || 'page') !== 'fixed';
   $('mCloseShortcut').value = settings.closeShortcut;
   $('mRestoreShortcut').value = settings.restoreShortcut;
+  $('mClosedLimit').value = settings.closedLimit;
   $('mNativeMod').value = settings.nativeTabModifier;
   $('mKeepNative').checked = !!settings.keepNativeOnOtherPages;
   $('mNewMod').value = settings.newTabModifier;
@@ -153,15 +231,20 @@ function openSettings() {
 }
 function closeSettings() { $('modalBack').classList.remove('show'); }
 async function saveSettings() {
+  const autoMax = Math.min(600, Math.max(60, Number($('mAutoMax').value) || 220));
+  const fixedMax = Math.min(600, Math.max(60, Number($('mFixedW').value) || 140));
   const next = {
     brandText: String($('mBrand').value || '').trim(),
     tabWidthMode: $('mMode').value === 'fixed' ? 'fixed' : 'auto',
-    tabWidthAutoMax: Math.min(600, Math.max(60, Number($('mAutoMax').value) || 220)),
-    tabWidthFixed: Math.min(600, Math.max(60, Number($('mFixedW').value) || 140)),
+    tabWidthAutoMin: Math.min(autoMax, Math.max(30, Number($('mAutoMin').value) || 44)),
+    tabWidthAutoMax: autoMax,
+    tabWidthFixedMin: Math.min(fixedMax, Math.max(30, Number($('mFixedMin').value) || 44)),
+    tabWidthFixed: fixedMax,
     barTheme: ['page', 'system', 'fixed'].includes($('mBarTheme').value) ? $('mBarTheme').value : 'page',
     barColor: /^#[0-9a-f]{6}$/i.test($('mBarColor').value) ? $('mBarColor').value : '#18191c',
     closeShortcut: String($('mCloseShortcut').value || '').trim() || 'Alt+W',
     restoreShortcut: String($('mRestoreShortcut').value || '').trim() || 'Alt+T',
+    closedLimit: Math.min(200, Math.max(1, Math.round(Number($('mClosedLimit').value) || 20))),
     nativeTabModifier: $('mNativeMod').value,
     keepNativeOnOtherPages: $('mKeepNative').checked,
     newTabModifier: $('mNewMod').value,

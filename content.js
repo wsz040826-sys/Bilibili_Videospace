@@ -14,7 +14,9 @@
 
   const DEFAULT_SETTINGS = {
     tabWidthMode: 'auto',
+    tabWidthAutoMin: 44,
     tabWidthAutoMax: 220,
+    tabWidthFixedMin: 44,
     tabWidthFixed: 140,
     brandText: '工作台',
     closeShortcut: 'Alt+W',
@@ -32,6 +34,7 @@
     absorbSwitch: 'first',     // 同时收进多个视频：'last' 切到最后一个 / 'first' 保持第一个
     afterCloseAll: 'empty',    // 关完所有虚拟标签后：'empty' 显示空工作台 / 'closeTab' 关闭本页
     autoRestoreTabs: false,    // 下次启动工作台时是否自动恢复上次未关闭的虚拟标签页
+    closedLimit: 20,           // 最近关闭容量（条，批量关闭算一条）
   };
 
   let state = { tabs: [], active: null, hostTabId: null, closed: [] };
@@ -116,6 +119,10 @@
         font-size: 11px; color: var(--ws-muted, #9499a0); border-left: 2px solid var(--ws-accent, #fb7299); padding-left: 5px; }
       .group-label span { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .group-label small { font: inherit; font-variant-numeric: tabular-nums; }
+      .group-label .gclose { display: none; cursor: pointer; color: var(--ws-close, #7d838c); font-size: 14px; line-height: 1; padding: 0 2px; }
+      .group-label .gclose:hover { color: var(--ws-accent, #fb7299); }
+      .group-label:hover small { display: none; }
+      .group-label:hover .gclose { display: inline; }
       .tab, .ditem, .dgroup { user-select: none; }
       .tab.before { box-shadow: inset 3px 0 var(--ws-accent, #fb7299); }
       .tab.after { box-shadow: inset -3px 0 var(--ws-accent, #fb7299); }
@@ -182,6 +189,12 @@
       .dgroup:hover { color: var(--ws-fg, #e5e6e8); }
       .dgroup .dgtoggle { width: 10px; font-size: 9px; }
       .dgroup .dgcount { margin-left: auto; opacity: .75; }
+      .dgroup .dgclose { display: none; margin-left: auto; cursor: pointer; color: var(--ws-close, #7d838c); font-size: 14px; line-height: 1; padding: 0 2px; }
+      .dgroup .dgclose:hover { color: var(--ws-accent, #fb7299); }
+      .dgroup:hover .dgcount { display: none; }
+      .dgroup:hover .dgclose { display: block; }
+      .drawer-list.searching .dgroup .dgclose,
+      .drawer-list.searching .dgroup:hover .dgclose { display: none; }
       .dnote { color: var(--ws-muted, #9499a0); font-size: 11px; padding: 2px 8px 8px; }
       .panel {
         position: fixed; top: 44px; right: 12px; width: 420px; max-height: 70vh;
@@ -235,12 +248,15 @@
         <div class="modal-head"><span>工作台设置</span><span class="modal-close" id="modalClose">×</span></div>
         <div class="modal-body">
           <div class="field"><label>左侧文字</label><input type="text" id="mBrand" maxlength="24"></div>
-          <div class="field"><label>标签宽度模式</label><select id="mMode"><option value="auto">按标题自适应（有最大宽度）</option><option value="fixed">固定宽度</option></select></div>
+          <div class="field"><label>标签宽度模式</label><select id="mMode"><option value="auto">按标题自适应（含最小/最大宽度）</option><option value="fixed">固定宽度</option></select></div>
+          <div class="field"><label>按标题自适应模式：单个标签最小宽度（px）</label><input type="number" id="mAutoMin" min="30" max="600" step="1"></div>
           <div class="field"><label>按标题自适应模式：单个标签最大宽度（px）</label><input type="number" id="mAutoMax" min="60" max="600" step="10"></div>
-          <div class="field"><label>固定宽度模式：每个标签宽度（px）</label><input type="number" id="mFixedW" min="60" max="600" step="10"></div>
+          <div class="field"><label>固定宽度模式：每个标签最小宽度（px）</label><input type="number" id="mFixedMin" min="30" max="600" step="1"></div>
+          <div class="field"><label>固定宽度模式：每个标签最大宽度（px）</label><input type="number" id="mFixedW" min="60" max="600" step="10"></div>
           <div class="field"><label>标签栏颜色</label><div class="row-inline"><select id="mBarTheme"><option value="page">跟随当前页面设置</option><option value="system">跟随浏览器深浅色</option><option value="fixed">固定颜色</option></select><input type="color" id="mBarColor" title="固定颜色（仅“固定颜色”模式生效）"></div></div>
           <div class="field"><label>关闭当前虚拟标签（快捷键）</label><input type="text" id="mCloseShortcut" placeholder="Alt+W"></div>
           <div class="field"><label>恢复刚关闭的虚拟标签（快捷键）</label><input type="text" id="mRestoreShortcut" placeholder="Alt+T"></div>
+          <div class="field"><label>最近关闭容量（条，批量关闭算一条）</label><input type="number" id="mClosedLimit" min="1" max="200" step="1"></div>
           <div class="field"><label>垂直标签页（快捷键）</label><input type="text" id="mDrawerShortcut" placeholder="Alt+Q"></div>
           <div class="field"><label><input type="checkbox" id="mDrawerCover"> 垂直标签页显示封面缩略图</label><div class="hint">用 B 站 CDN 的 160×96 缩略图，几十个标签也只占几 MB。</div></div>
           <div class="field"><label>浏览器原生打开（工作台不拦截）</label><select id="mNativeMod"><option value="ctrl">Ctrl / Cmd + 点击</option><option value="shift">Shift + 点击</option><option value="alt">Alt + 点击（Chrome 会吞掉）</option><option value="none">不设置</option></select></div>
@@ -651,15 +667,19 @@
   }
 
   function applyTabWidthStyle() {
+    const autoMin = Math.max(30, Number(settings.tabWidthAutoMin) || 44);
     const max = Math.max(60, Number(settings.tabWidthAutoMax) || 220);
     const fixed = Math.max(60, Number(settings.tabWidthFixed) || 140);
+    const fixedMin = Math.max(30, Number(settings.tabWidthFixedMin) || 44);
     shadow.querySelectorAll('.tab').forEach((el) => {
       if (settings.tabWidthMode === 'fixed') {
         el.style.width = fixed + 'px';
         el.style.maxWidth = fixed + 'px';
+        el.style.minWidth = Math.min(fixed, fixedMin) + 'px';
       } else {
         el.style.width = 'auto';
         el.style.maxWidth = max + 'px';
+        el.style.minWidth = Math.min(max, autoMin) + 'px';
       }
     });
   }
@@ -729,7 +749,15 @@
         name.textContent = g.name;
         const count = document.createElement('small');
         count.textContent = g.tabs.length;
-        label.append(name, count);
+        const close = document.createElement('span');
+        close.className = 'gclose';
+        close.textContent = '×';
+        close.title = '关闭该组内所有标签';
+        close.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          closeGroupTabs(g);
+        });
+        label.append(name, count, close);
         tabsEl.appendChild(label);
       }
       const el = document.createElement('span');
@@ -937,15 +965,26 @@
     name.className = 'dgname';
     const count = document.createElement('span');
     count.className = 'dgcount';
+    const close = document.createElement('span');
+    close.className = 'dgclose';
+    close.textContent = '×';
+    close.title = '关闭该组内所有标签';
     head.appendChild(toggle);
     head.appendChild(name);
     head.appendChild(count);
+    head.appendChild(close);
     head._toggle = toggle;
     head._name = name;
     head._count = count;
-    head.addEventListener('click', () => {
+    head._close = close;
+    head.addEventListener('click', (ev) => {
       const key = head.dataset.group;
       if (!key) return;
+      if (ev.target === close) {
+        ev.stopPropagation();
+        if (!shadow.getElementById('drawerSearch').value.trim()) closeGroupByKey(key);
+        return;
+      }
       if (foldedGroups.has(key)) foldedGroups.delete(key);
       else foldedGroups.add(key);
       drawerCursor = -1;
@@ -1011,6 +1050,7 @@
     pruneDrawerCache();
     list.textContent = '';
     list.classList.toggle('no-cover', settings.drawerCover === false);
+    list.classList.toggle('searching', !!q);
     const items = state.tabs.filter((t) => {
       if (!q) return true;
       return [tabLabel(t), t.bvid].join(' ').toLowerCase().includes(q);
@@ -1187,6 +1227,24 @@
       sendBg({ type: 'CLOSE_WORKSPACE' });
     }
     dlog('remove tab', bvid);
+  }
+
+  async function closeGroupTabs(g) {
+    if (!g || !g.tabs.length) return;
+    const bvids = g.tabs.map((t) => t.bvid);
+    if (bvids.includes(state.active)) cancelSwitch();
+    const resp = await sendBg({ type: 'CLOSE_GROUP', bvids });
+    if (resp && resp.state) { state = { closed: [], ...resp.state }; render(); }
+    if (resp && resp.switchTo) switchTo(resp.switchTo);
+    if (!state.tabs.length && settings.afterCloseAll === 'closeTab') {
+      sendBg({ type: 'CLOSE_WORKSPACE' });
+    }
+    dlog('close group', bvids.length);
+  }
+
+  function closeGroupByKey(key) {
+    const g = tabGroups(state).find((x) => x.key === key);
+    if (g) closeGroupTabs(g);
   }
 
   async function restoreClosed() {
@@ -1411,7 +1469,7 @@
   }, true);
   drawerList.addEventListener('pointerdown', e => {
     ignoreDrawerClick = false;
-    if (e.button !== 0 || !e.isPrimary || e.target.closest('.dclose') || sortDrag) return;
+    if (e.button !== 0 || !e.isPrimary || e.target.closest('.dclose, .dgclose') || sortDrag) return;
     const el = e.target.closest('.ditem, .dgroup');
     if (!el || shadow.getElementById('drawerSearch').value.trim()) return;
     if (groupedMode(state.sortMode) && !groupDataReady(state)) return;
@@ -1641,13 +1699,16 @@
     m.classList.toggle('dark', pageLooksDark());
     shadow.getElementById('mBrand').value = settings.brandText || '';
     shadow.getElementById('mMode').value = settings.tabWidthMode;
+    shadow.getElementById('mAutoMin').value = settings.tabWidthAutoMin;
     shadow.getElementById('mAutoMax').value = settings.tabWidthAutoMax;
+    shadow.getElementById('mFixedMin').value = settings.tabWidthFixedMin;
     shadow.getElementById('mFixedW').value = settings.tabWidthFixed;
     shadow.getElementById('mBarTheme').value = settings.barTheme || 'page';
     shadow.getElementById('mBarColor').value = settings.barColor || '#18191c';
     shadow.getElementById('mBarColor').disabled = (settings.barTheme || 'page') !== 'fixed';
     shadow.getElementById('mCloseShortcut').value = settings.closeShortcut;
     shadow.getElementById('mRestoreShortcut').value = settings.restoreShortcut;
+    shadow.getElementById('mClosedLimit').value = settings.closedLimit;
     shadow.getElementById('mDrawerShortcut').value = settings.drawerShortcut;
     shadow.getElementById('mDrawerCover').checked = settings.drawerCover !== false;
     shadow.getElementById('mNativeMod').value = settings.nativeTabModifier;
@@ -1665,15 +1726,20 @@
     shadow.getElementById('modalBack').classList.remove('show');
   }
   async function saveSettings() {
+    const autoMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mAutoMax').value) || 220));
+    const fixedMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mFixedW').value) || 140));
     const next = {
       brandText: String(shadow.getElementById('mBrand').value || '').trim(),
       tabWidthMode: shadow.getElementById('mMode').value === 'fixed' ? 'fixed' : 'auto',
-      tabWidthAutoMax: Math.min(600, Math.max(60, Number(shadow.getElementById('mAutoMax').value) || 220)),
-      tabWidthFixed: Math.min(600, Math.max(60, Number(shadow.getElementById('mFixedW').value) || 140)),
+      tabWidthAutoMin: Math.min(autoMax, Math.max(30, Number(shadow.getElementById('mAutoMin').value) || 44)),
+      tabWidthAutoMax: autoMax,
+      tabWidthFixedMin: Math.min(fixedMax, Math.max(30, Number(shadow.getElementById('mFixedMin').value) || 44)),
+      tabWidthFixed: fixedMax,
       barTheme: ['page', 'system', 'fixed'].includes(shadow.getElementById('mBarTheme').value) ? shadow.getElementById('mBarTheme').value : 'page',
       barColor: /^#[0-9a-f]{6}$/i.test(shadow.getElementById('mBarColor').value) ? shadow.getElementById('mBarColor').value : '#18191c',
       closeShortcut: String(shadow.getElementById('mCloseShortcut').value || '').trim() || 'Alt+W',
       restoreShortcut: String(shadow.getElementById('mRestoreShortcut').value || '').trim() || 'Alt+T',
+      closedLimit: Math.min(200, Math.max(1, Math.round(Number(shadow.getElementById('mClosedLimit').value) || 20))),
       drawerShortcut: String(shadow.getElementById('mDrawerShortcut').value || '').trim() || 'Alt+Q',
       drawerWidth: Math.round(Number(settings.drawerWidth) || 260),
       drawerCover: shadow.getElementById('mDrawerCover').checked,

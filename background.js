@@ -46,20 +46,93 @@ function uniqueByBvid(list, keepLast = false) {
   return out;
 }
 
+// “最近关闭”的条目可以是单个标签，也可以是一次关闭的一组标签（{ id, items: [...] }）。
+function closedEntryItems(entry) {
+  if (!entry || typeof entry !== 'object') return [];
+  if (Array.isArray(entry.items)) {
+    return entry.items.filter((t) => t && typeof t.bvid === 'string' && t.bvid);
+  }
+  return typeof entry.bvid === 'string' && entry.bvid ? [entry] : [];
+}
+
+function normalizeClosed(list) {
+  const arr = Array.isArray(list) ? list : [];
+  const seen = new Set();
+  const out = [];
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const entry = arr[i];
+    const raw = Array.isArray(entry?.items) ? entry.items : [entry];
+    const kept = [];
+    for (let j = raw.length - 1; j >= 0; j--) {
+      const t = raw[j];
+      if (!t || typeof t.bvid !== 'string' || !t.bvid || seen.has(t.bvid)) continue;
+      seen.add(t.bvid);
+      kept.push(t);
+    }
+    kept.reverse();
+    if (!kept.length) continue;
+    if (Array.isArray(entry?.items) && kept.length > 1) out.push({ ...entry, items: kept });
+    else out.push(kept[0]);
+  }
+  return out.reverse();
+}
+
+function closedLimitFromSettings(s) {
+  const n = Math.round(Number(s && s.closedLimit));
+  return Number.isFinite(n) && n >= 1 ? Math.min(200, n) : 20;
+}
+
+function makeClosedEntry(tabs) {
+  const items = (Array.isArray(tabs) ? tabs : []).filter((t) => t && typeof t.bvid === 'string' && t.bvid).map((t) => ({ ...t }));
+  if (!items.length) return null;
+  if (items.length === 1) return items[0];
+  return {
+    id: 'cg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+    items,
+  };
+}
+
+function stripClosedBvids(closed, bvids) {
+  const out = [];
+  for (const entry of Array.isArray(closed) ? closed : []) {
+    if (Array.isArray(entry?.items)) {
+      const items = entry.items.filter((t) => t && !bvids.has(t.bvid));
+      if (!items.length) continue;
+      if (items.length > 1) out.push({ ...entry, items });
+      else out.push(items[0]);
+    } else if (entry && !bvids.has(entry.bvid)) {
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
+function appendClosedEntry(state, entry, limit) {
+  const items = closedEntryItems(entry);
+  if (!items.length) return;
+  state.closed = stripClosedBvids(state.closed, new Set(items.map((t) => t.bvid)));
+  state.closed.push(entry);
+  state.closed = normalizeClosed(state.closed).slice(-limit);
+}
+
+function reopenClosedEntry(state, entry) {
+  for (const item of closedEntryItems(entry)) reopenTab(state, item);
+}
+
 async function readState() {
   const got = await chrome.storage.local.get(STATE_KEY);
   const s = got[STATE_KEY];
   const st = s && Array.isArray(s.tabs) ? { closed: [], ...s } : { tabs: [], active: null, hostTabId: null, closed: [] };
   // 修复旧数据里的重复项：虚拟标签按 BV 去重；最近关闭保留最新的一条。
   st.tabs = uniqueByBvid(st.tabs);
-  st.closed = uniqueByBvid(st.closed, true);
+  st.closed = normalizeClosed(st.closed);
   initTabOrder(st);
   return st;
 }
 async function writeState(s) {
   if (s && typeof s === 'object') {
     s.tabs = uniqueByBvid(s.tabs);
-    s.closed = uniqueByBvid(s.closed, true);
+    s.closed = normalizeClosed(s.closed);
     updateTabOrder(s);
   }
   await chrome.storage.local.set({ [STATE_KEY]: s });
@@ -279,17 +352,25 @@ async function keepNativeTab(tabId, bvid) {
 }
 
 function settingsOrDefault(s) {
-  return Object.assign({ absorbSwitch: 'last', afterCloseAll: 'empty', autoRestoreTabs: false }, s || {});
+  return Object.assign({ absorbSwitch: 'last', afterCloseAll: 'empty', autoRestoreTabs: false, closedLimit: 20 }, s || {});
 }
 
 // “下次启动工作台时自动恢复上次未关闭的虚拟标签页”关闭时，工作台一旦关闭就应清空标签页。
 // 把虚拟标签移入“最近关闭”，之后仍可用 Alt+T 唤回。
-function discardWorkspaceTabs(state) {
-  state.closed = uniqueByBvid(state.closed, true).slice(-30);
-  state.closed.push(...state.tabs);
-  state.closed = uniqueByBvid(state.closed, true);
+function discardWorkspaceTabs(state, limit = 20) {
+  const entry = makeClosedEntry(state.tabs);
+  if (entry) appendClosedEntry(state, entry, limit);
   state.tabs = [];
   state.active = null;
+}
+
+async function maybeShowBlankWorkspace(state) {
+  if (state.tabs.length) return;
+  const st = settingsOrDefault(await readSettings());
+  const hostNow = await getHostTab(state);
+  if (hostNow && st.afterCloseAll === 'empty') {
+    try { await chrome.tabs.update(hostNow.id, { url: chrome.runtime.getURL('blank.html') }); } catch (e) {}
+  }
 }
 
 // 宿主是否已经在显示一个 Bilibili 视频页（而不是空白工作台 blank.html）。
@@ -538,7 +619,7 @@ chrome.tabs.onRemoved.addListener((tabId) => serial(async () => {
   if (st.autoRestoreTabs === false) {
     // 不自动恢复：把标签页全部移入“最近关闭”，下次启动是空工作台，Alt+T 可批量唤回。
     // 点窗口 × 导致的整窗关闭也走这里（宿主随之被移除）。
-    discardWorkspaceTabs(state);
+    discardWorkspaceTabs(state, closedLimitFromSettings(st));
   }
   await writeState(state);
 }));
@@ -567,7 +648,7 @@ chrome.runtime.onStartup.addListener(() => serial(async () => {
   if (state.hostTabId) state.hostTabId = null;
   const st = settingsOrDefault(await readSettings());
   if (st.autoRestoreTabs === false && state.tabs.length) {
-    discardWorkspaceTabs(state);
+    discardWorkspaceTabs(state, closedLimitFromSettings(st));
   }
   // 顺带把旧数据里的重复虚拟标签/重复“最近关闭”写回存储（readState 已经去过重）。
   await writeState(state);
@@ -579,6 +660,19 @@ chrome.runtime.onInstalled.addListener(() => serial(async () => {
   const state = await readState();
   await writeState(state);
 }));
+
+// 用户调小“最近关闭容量”时立即裁掉更早的记录；容量按条目算，批量关闭只占一条。
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area !== 'sync' || !changes[SETTINGS_KEY]) return;
+  serial(async () => {
+    const state = await readState();
+    const st = settingsOrDefault(changes[SETTINGS_KEY].newValue || await readSettings());
+    const limit = closedLimitFromSettings(st);
+    if (state.closed.length <= limit) return;
+    state.closed = normalizeClosed(state.closed).slice(-limit);
+    await writeState(state);
+  });
+});
 
 async function openPopup(url, width, height) {
   try {
@@ -632,12 +726,34 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     serial(async () => {
       const state = await readState();
       const closed = Array.isArray(state.closed) ? state.closed : [];
-      const idx = closed.findIndex((t) => t.bvid === msg.bvid);
+      const idx = closed.findIndex((t) => closedEntryItems(t).some((x) => x.bvid === msg.bvid));
       if (idx < 0) return sendResponse({ ok: false, state });
-      const [item] = closed.splice(idx, 1);
+      const entry = closed[idx];
+      const items = closedEntryItems(entry);
+      const item = items.find((x) => x.bvid === msg.bvid);
+      if (items.length <= 1) {
+        closed.splice(idx, 1);
+      } else {
+        const rest = items.filter((x) => x.bvid !== msg.bvid);
+        if (rest.length > 1) closed[idx] = { ...entry, items: rest };
+        else closed[idx] = rest[0];
+      }
       reopenTab(state, item);
       await writeState(state);
       sendResponse({ ok: true, state, bvid: item.bvid });
+    });
+    return true;
+  }
+  if (msg.type === 'RESTORE_GROUP' && typeof msg.id === 'string') {
+    serial(async () => {
+      const state = await readState();
+      const closed = Array.isArray(state.closed) ? state.closed : [];
+      const idx = closed.findIndex((t) => Array.isArray(t?.items) && t.id === msg.id);
+      if (idx < 0) return sendResponse({ ok: false, state });
+      const [entry] = closed.splice(idx, 1);
+      reopenClosedEntry(state, entry);
+      await writeState(state);
+      sendResponse({ ok: true, state, bvid: state.active });
     });
     return true;
   }
@@ -818,12 +934,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'CLOSE_TAB' && typeof msg.bvid === 'string') {
     serial(async () => {
       const state = await readState();
+      const st = settingsOrDefault(await readSettings());
       const idx = state.tabs.findIndex((t) => t.bvid === msg.bvid);
       if (idx < 0) return sendResponse({ ok: false, state });
       const [removed] = state.tabs.splice(idx, 1);
       // 同一个视频重复关闭时只保留最新的一次：先删掉旧记录，再追加到末尾。
-      state.closed = uniqueByBvid(state.closed, true).filter((t) => t.bvid !== msg.bvid).slice(-19);
-      state.closed.push(removed);
+      appendClosedEntry(state, removed, closedLimitFromSettings(st));
       let switchTo = null;
       if (state.active === msg.bvid) {
         const next = state.tabs[Math.min(idx, state.tabs.length - 1)];
@@ -832,13 +948,32 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       await writeState(state);
       sendResponse({ ok: true, state, switchTo });
-      if (!state.tabs.length) {
-        const st = settingsOrDefault(await readSettings());
-        const hostNow = await getHostTab(state);
-        if (hostNow && st.afterCloseAll === 'empty') {
-          try { await chrome.tabs.update(hostNow.id, { url: chrome.runtime.getURL('blank.html') }); } catch (e) {}
-        }
+      await maybeShowBlankWorkspace(state);
+    });
+    return true;
+  }
+  if (msg.type === 'CLOSE_GROUP' && Array.isArray(msg.bvids)) {
+    serial(async () => {
+      const state = await readState();
+      const wanted = new Set(msg.bvids.filter((b) => typeof b === 'string' && b));
+      if (!wanted.size) return sendResponse({ ok: false, state });
+      const firstIdx = state.tabs.findIndex((t) => wanted.has(t.bvid));
+      if (firstIdx < 0) return sendResponse({ ok: false, state });
+      const entriesToClose = state.tabs.filter((t) => wanted.has(t.bvid));
+      const activeClosed = entriesToClose.some((t) => t.bvid === state.active);
+      state.tabs = state.tabs.filter((t) => !wanted.has(t.bvid));
+      let switchTo = null;
+      if (activeClosed) {
+        const next = state.tabs[firstIdx] || (firstIdx > 0 ? state.tabs[firstIdx - 1] : null);
+        state.active = next ? next.bvid : null;
+        switchTo = next ? next.bvid : null;
       }
+      const st = settingsOrDefault(await readSettings());
+      const entry = makeClosedEntry(entriesToClose);
+      appendClosedEntry(state, entry, closedLimitFromSettings(st));
+      await writeState(state);
+      sendResponse({ ok: true, state, switchTo, closedCount: entriesToClose.length });
+      await maybeShowBlankWorkspace(state);
     });
     return true;
   }
@@ -849,9 +984,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!closed.length) return sendResponse({ ok: false, state });
       if (!state.tabs.length) {
         // 空工作台：把“最近关闭”的全部恢复
-        for (const item of closed.splice(0)) reopenTab(state, item);
+        for (const entry of closed.splice(0)) reopenClosedEntry(state, entry);
       } else {
-        reopenTab(state, closed.pop());
+        reopenClosedEntry(state, closed.pop());
       }
       await writeState(state);
       sendResponse({ ok: true, state, bvid: state.active });

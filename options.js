@@ -3,7 +3,9 @@ const SETTINGS_KEY = 'biliWsSettings';
 
 const DEFAULTS = {
   tabWidthMode: 'auto',
+  tabWidthAutoMin: 44,
   tabWidthAutoMax: 220,
+  tabWidthFixedMin: 44,
   tabWidthFixed: 140,
   brandText: '工作台',
   closeShortcut: 'Alt+W',
@@ -17,6 +19,7 @@ const DEFAULTS = {
   barTheme: 'page',
   barColor: '#18191c',
   debug: false,
+  closedLimit: 20,
 };
 
 async function load() {
@@ -24,8 +27,11 @@ async function load() {
   const s = { ...DEFAULTS, ...(got[SETTINGS_KEY] || {}) };
   document.getElementById('brandText').value = s.brandText;
   document.getElementById('mode').value = s.tabWidthMode;
+  document.getElementById('autoMin').value = s.tabWidthAutoMin;
   document.getElementById('autoMax').value = s.tabWidthAutoMax;
+  document.getElementById('fixedMin').value = s.tabWidthFixedMin;
   document.getElementById('fixedW').value = s.tabWidthFixed;
+  document.getElementById('closedLimit').value = s.closedLimit;
   document.getElementById('barTheme').value = s.barTheme || 'page';
   document.getElementById('barColor').value = s.barColor || '#18191c';
   syncColorEnabled();
@@ -54,12 +60,17 @@ document.getElementById('barTheme').addEventListener('change', syncColorEnabled)
 document.getElementById('save').addEventListener('click', async () => {
   // 这个设置页只维护部分字段（其余在页内设置弹窗里），保存时保留已有字段，避免把它们清掉
   const got = await chrome.storage.sync.get(SETTINGS_KEY);
+  const autoMax = Math.min(600, Math.max(60, Number(document.getElementById('autoMax').value) || 220));
+  const fixedMax = Math.min(600, Math.max(60, Number(document.getElementById('fixedW').value) || 140));
   const s = {
     ...(got[SETTINGS_KEY] || {}),
     brandText: String(document.getElementById('brandText').value || '').trim() || '工作台',
     tabWidthMode: document.getElementById('mode').value === 'fixed' ? 'fixed' : 'auto',
-    tabWidthAutoMax: Math.min(600, Math.max(60, Number(document.getElementById('autoMax').value) || 220)),
-    tabWidthFixed: Math.min(600, Math.max(60, Number(document.getElementById('fixedW').value) || 140)),
+    tabWidthAutoMin: Math.min(autoMax, Math.max(30, Number(document.getElementById('autoMin').value) || 44)),
+    tabWidthAutoMax: autoMax,
+    tabWidthFixedMin: Math.min(fixedMax, Math.max(30, Number(document.getElementById('fixedMin').value) || 44)),
+    tabWidthFixed: fixedMax,
+    closedLimit: Math.min(200, Math.max(1, Math.round(Number(document.getElementById('closedLimit').value) || 20))),
     hideInWebFullscreen: document.getElementById('hideInWebFullscreen').checked,
     barTheme: document.getElementById('barTheme').value,
     barColor: /^#[0-9a-f]{6}$/i.test(document.getElementById('barColor').value) ? document.getElementById('barColor').value : '#18191c',
