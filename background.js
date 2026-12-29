@@ -11,7 +11,9 @@ importScripts('tab-order.js');
 const STATE_KEY = 'biliWsState';
 const SETTINGS_KEY = 'biliWsSettings';
 const VIDEO_RE = /^https:\/\/www\.bilibili\.com\/video\/(BV[0-9A-Za-z]+)/;
-const BLANK_URL = chrome.runtime.getURL('blank.html');
+const BLANK_BASE_URL = chrome.runtime.getURL('blank.html');
+const BLANK_URL = BLANK_BASE_URL + '?workspace=1';
+const OPTIONS_PAGE_URL = BLANK_BASE_URL + '#settings=1';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const bvidFromUrl = (url) => {
@@ -369,7 +371,17 @@ async function maybeShowBlankWorkspace(state) {
   const st = settingsOrDefault(await readSettings());
   const hostNow = await getHostTab(state);
   if (hostNow && st.afterCloseAll === 'empty') {
-    try { await chrome.tabs.update(hostNow.id, { url: chrome.runtime.getURL('blank.html') }); } catch (e) {}
+    try { await chrome.tabs.update(hostNow.id, { url: BLANK_URL }); } catch (e) {}
+  }
+}
+
+// 旧版本的空白页没有 ?workspace=1，会被浏览器误认成扩展选项页；安装/更新时迁移一下。
+async function migrateBlankTabs() {
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  for (const tab of tabs) {
+    const url = String(tab.url || tab.pendingUrl || '');
+    if (!url.startsWith(BLANK_BASE_URL) || url.includes('workspace=1') || url.includes('#settings=1')) continue;
+    try { await chrome.tabs.update(tab.id, { url: BLANK_URL }); } catch (e) {}
   }
 }
 
@@ -382,7 +394,7 @@ function hostIsVideoPage(host) {
 // 空白工作台（blank.html）也是合法宿主：它不显示虚拟标签，但可以被导航到视频。
 function isBlankHost(host) {
   const url = String(host && (host.pendingUrl || host.url) || '');
-  return url.startsWith(BLANK_URL);
+  return url.startsWith(BLANK_BASE_URL);
 }
 
 // 宿主登记只有在“仍然是 B 站视频页或空白工作台”时才可信。
@@ -554,6 +566,11 @@ async function absorbExistingTabs() {
 const awaitingUrl = new Set();
 chrome.tabs.onCreated.addListener((tab) => {
   const url = tab.pendingUrl || tab.url;
+  if (url === OPTIONS_PAGE_URL) {
+    // 浏览器“扩展选项”会先打开 blank.html#settings=1；复用已有工作台，或换成普通空白页打开设置。
+    handleOptionsTab(tab);
+    return;
+  }
   if (tab.openerTabId && (!url || url === 'about:blank')) {
     awaitingUrl.add(tab.id);
     setTimeout(() => awaitingUrl.delete(tab.id), ARM_TTL);
@@ -630,11 +647,15 @@ chrome.tabs.onRemoved.addListener((tabId) => serial(async () => {
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const url = String(changeInfo.url || '');
   if (!url) return;
+  if (url === OPTIONS_PAGE_URL) {
+    handleOptionsTab(tab);
+    return;
+  }
   if (url !== 'about:blank' && awaitingUrl.delete(tabId)) return handleNewTab(tab, url);
   serial(async () => {
     const state = await readState();
     if (state.hostTabId !== tabId) return;
-    if (bvidFromUrl(url) || url.startsWith(BLANK_URL)) return;
+    if (bvidFromUrl(url) || url.startsWith(BLANK_BASE_URL)) return;
     state.hostTabId = null;
     await writeState(state);
   });
@@ -659,6 +680,7 @@ chrome.runtime.onStartup.addListener(() => serial(async () => {
 chrome.runtime.onInstalled.addListener(() => serial(async () => {
   const state = await readState();
   await writeState(state);
+  await migrateBlankTabs();
 }));
 
 // 用户调小“最近关闭容量”时立即裁掉更早的记录；容量按条目算，批量关闭只占一条。
@@ -674,12 +696,60 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   });
 });
 
-async function openPopup(url, width, height) {
-  try {
-    await chrome.windows.create({ url, type: 'popup', width, height });
-  } catch (e) {
-    await chrome.tabs.create({ url });
+// 设置入口统一复用已有的工作台宿主/空白页，不再单独打开 options.html。
+async function focusAndOpenSettings(tab) {
+  let ok = false;
+  for (let i = 0; i < 3 && !ok; i++) {
+    try {
+      const resp = await chrome.tabs.sendMessage(tab.id, { type: 'OPEN_SETTINGS' });
+      ok = !!(resp && resp.ok);
+    } catch (e) { /* 页面可能还在加载 */ }
+    if (!ok) await sleep(120);
   }
+  if (!ok) return false;
+  try { await chrome.windows.update(tab.windowId, { focused: true }); } catch (e) {}
+  try { await chrome.tabs.update(tab.id, { active: true }); } catch (e) {}
+  return true;
+}
+
+async function openSettingsOnExistingPage(sourceTabId = null) {
+  const state = await readState();
+  let target = await getHostTab(state);
+  if (target && target.id === sourceTabId) target = null;
+  if (!target) {
+    const tabs = await chrome.tabs.query({}).catch(() => []);
+    target = tabs.find((t) => t.id !== sourceTabId && String(t.url || t.pendingUrl || '').startsWith(BLANK_BASE_URL)) || null;
+  }
+  if (!target) return false;
+  return focusAndOpenSettings(target);
+}
+
+async function openSettingsInNewBlankTab() {
+  const tab = await chrome.tabs.create({ url: BLANK_URL, active: true });
+  for (let i = 0; i < 30; i++) {
+    try {
+      const resp = await chrome.tabs.sendMessage(tab.id, { type: 'OPEN_SETTINGS' });
+      if (resp && resp.ok) return true;
+    } catch (e) { /* 空白页可能还在加载 */ }
+    await sleep(150);
+  }
+  return false;
+}
+
+const handledOptionsTabs = new Set();
+async function handleOptionsTab(tab) {
+  if (!tab || typeof tab.id !== 'number' || handledOptionsTabs.has(tab.id)) return;
+  handledOptionsTabs.add(tab.id);
+  setTimeout(() => handledOptionsTabs.delete(tab.id), 15000);
+  try {
+    if (await openSettingsOnExistingPage(tab.id)) {
+      try { await chrome.tabs.remove(tab.id); } catch (e) {}
+      return;
+    }
+    // 没有可复用的宿主/空白页：把浏览器打开的选项标签换成普通空白页，避免之后再次点“扩展选项”时只被聚焦。
+    await openSettingsInNewBlankTab();
+    try { await chrome.tabs.remove(tab.id); } catch (e) {}
+  } catch (e) {}
 }
 
 // 扩展图标：打开/聚焦工作台
@@ -758,13 +828,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg.type === 'OPEN_OPTIONS') {
-    openPopup(chrome.runtime.getURL('options.html'), 620, 720);
-    sendResponse({ ok: true });
-    return true;
-  }
-  if (msg.type === 'OPEN_DEBUG') {
-    openPopup(chrome.runtime.getURL('debug.html'), 900, 640);
-    sendResponse({ ok: true });
+    (async () => {
+      const opened = await openSettingsOnExistingPage(null);
+      if (!opened) await openSettingsInNewBlankTab();
+      sendResponse({ ok: true });
+    })().catch(() => sendResponse({ ok: false }));
     return true;
   }
   if (msg.type === 'ARM_NATIVE_TAB') {
@@ -982,12 +1050,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const state = await readState();
       const closed = Array.isArray(state.closed) ? state.closed : [];
       if (!closed.length) return sendResponse({ ok: false, state });
-      if (!state.tabs.length) {
-        // 空工作台：把“最近关闭”的全部恢复
-        for (const entry of closed.splice(0)) reopenClosedEntry(state, entry);
-      } else {
-        reopenClosedEntry(state, closed.pop());
-      }
+      // 每次只恢复最近的一条：单个标签恢复一个；批量组恢复整组。
+      reopenClosedEntry(state, closed.pop());
       await writeState(state);
       sendResponse({ ok: true, state, bvid: state.active });
     });

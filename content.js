@@ -14,9 +14,9 @@
 
   const DEFAULT_SETTINGS = {
     tabWidthMode: 'auto',
-    tabWidthAutoMin: 44,
+    tabWidthAutoMin: 65,
     tabWidthAutoMax: 220,
-    tabWidthFixedMin: 44,
+    tabWidthFixedMin: 65,
     tabWidthFixed: 140,
     brandText: '工作台',
     closeShortcut: 'Alt+W',
@@ -109,7 +109,7 @@
         display: inline-flex; align-items: center; gap: 6px;
         height: 24px; padding: 0 8px; border-radius: 5px;
         background: var(--ws-tab-bg, #23262b); color: var(--ws-fg, #e5e6e8); cursor: pointer;
-        flex: 0 1 auto; min-width: 44px; border: 1px solid transparent;
+        flex: 0 1 auto; min-width: 65px; border: 1px solid transparent;
         overflow: hidden;
       }
       .tab:hover { background: var(--ws-tab-hover, #2c3036); }
@@ -203,7 +203,12 @@
         font: 11px/1.5 Consolas, "Courier New", monospace; white-space: pre-wrap;
         z-index: 2147483647; box-shadow: 0 6px 24px #000a;
       }
-      .panel .close { float: right; cursor: pointer; color: #9499a0; }
+      .panel .panel-actions { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+      .panel button { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 5px; border: 1px solid #3a3f46; background: #23262b; color: #d7dae0; cursor: pointer; }
+      .panel button:hover { background: #2c3036; }
+      .panel .panel-meta { margin-left: auto; color: #9499a0; }
+      .panel h3 { margin: 8px 0 4px; font-size: 12px; color: #9499a0; }
+      .panel pre { margin: 0; white-space: pre-wrap; word-break: break-all; font: inherit; }
 
       .modal-back { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 2147483647; }
       .modal-back.show { display: flex; }
@@ -215,6 +220,11 @@
       .field { margin: 12px 0; }
       .field label { display: block; margin-bottom: 4px; }
       .field .hint { color: #9499a0; font-size: 11px; margin-top: 2px; }
+      .settings-group { margin: 0 0 10px; padding: 0 10px; border: 1px solid rgba(128,128,128,.25); border-radius: 8px; }
+      .settings-group > summary { cursor: pointer; padding: 8px 0; font-size: 12px; font-weight: 600; color: #9499a0; user-select: none; }
+      .settings-group > summary:hover { color: var(--ws-accent, #fb7299); }
+      .settings-group[open] > summary { margin-bottom: 2px; border-bottom: 1px solid rgba(128,128,128,.25); }
+      .settings-group > .field:last-child { margin-bottom: 10px; }
       .modal input[type="text"], .modal input[type="number"], .modal select { width: 100%; box-sizing: border-box; padding: 5px 8px; border-radius: 6px; border: 1px solid #c9cdd4; background: #fff; color: inherit; font: inherit; }
       .modal input[type="color"] { width: 46px; height: 30px; padding: 0; border: 1px solid #c9cdd4; border-radius: 6px; background: none; flex: 0 0 auto; cursor: pointer; }
       .modal input[type="color"]:disabled { opacity: .45; cursor: default; }
@@ -243,38 +253,7 @@
       <span class="tool" id="logs">日志</span>
       <span class="tool" id="opts" title="工作台设置">⚙</span>
     </div>
-    <div class="modal-back" id="modalBack">
-      <div class="modal" id="modal">
-        <div class="modal-head"><span>工作台设置</span><span class="modal-close" id="modalClose">×</span></div>
-        <div class="modal-body">
-          <div class="field"><label>左侧文字</label><input type="text" id="mBrand" maxlength="24"></div>
-          <div class="field"><label>标签宽度模式</label><select id="mMode"><option value="auto">按标题自适应（含最小/最大宽度）</option><option value="fixed">固定宽度</option></select></div>
-          <div class="field"><label>按标题自适应模式：单个标签最小宽度（px）</label><input type="number" id="mAutoMin" min="30" max="600" step="1"></div>
-          <div class="field"><label>按标题自适应模式：单个标签最大宽度（px）</label><input type="number" id="mAutoMax" min="60" max="600" step="10"></div>
-          <div class="field"><label>固定宽度模式：每个标签最小宽度（px）</label><input type="number" id="mFixedMin" min="30" max="600" step="1"></div>
-          <div class="field"><label>固定宽度模式：每个标签最大宽度（px）</label><input type="number" id="mFixedW" min="60" max="600" step="10"></div>
-          <div class="field"><label>标签栏颜色</label><div class="row-inline"><select id="mBarTheme"><option value="page">跟随当前页面设置</option><option value="system">跟随浏览器深浅色</option><option value="fixed">固定颜色</option></select><input type="color" id="mBarColor" title="固定颜色（仅“固定颜色”模式生效）"></div></div>
-          <div class="field"><label>关闭当前虚拟标签（快捷键）</label><input type="text" id="mCloseShortcut" placeholder="Alt+W"></div>
-          <div class="field"><label>恢复刚关闭的虚拟标签（快捷键）</label><input type="text" id="mRestoreShortcut" placeholder="Alt+T"></div>
-          <div class="field"><label>最近关闭容量（条，批量关闭算一条）</label><input type="number" id="mClosedLimit" min="1" max="200" step="1"></div>
-          <div class="field"><label>垂直标签页（快捷键）</label><input type="text" id="mDrawerShortcut" placeholder="Alt+Q"></div>
-          <div class="field"><label><input type="checkbox" id="mDrawerCover"> 垂直标签页显示封面缩略图</label><div class="hint">用 B 站 CDN 的 160×96 缩略图，几十个标签也只占几 MB。</div></div>
-          <div class="field"><label>浏览器原生打开（工作台不拦截）</label><select id="mNativeMod"><option value="ctrl">Ctrl / Cmd + 点击</option><option value="shift">Shift + 点击</option><option value="alt">Alt + 点击（Chrome 会吞掉）</option><option value="none">不设置</option></select></div>
-          <div class="field"><label><input type="checkbox" id="mKeepNative"> 在动态 / 首页 / 搜索页 Ctrl+点击时保持浏览器原生标签页（不自动收进工作台）</label><div class="hint">默认关闭：这些页面上 Ctrl+点击打开的视频仍会收进工作台。</div></div>
-          <div class="field"><label>在工作台新开虚拟标签（不切过去）</label><select id="mNewMod"><option value="shift">Shift + 点击</option><option value="ctrl">Ctrl / Cmd + 点击</option><option value="alt">Alt + 点击（Chrome 会吞掉）</option><option value="none">不设置</option></select></div>
-          <div class="field"><label>同时收进多个视频时</label><select id="mAbsorb"><option value="last">切换到最后一个打开的视频</option><option value="first">保持第一个打开的视频</option></select></div>
-          <div class="field"><label>关闭全部虚拟标签后</label><select id="mAfterCloseAll"><option value="empty">显示空工作台界面</option><option value="closeTab">关闭本标签页</option></select></div>
-          <div class="field"><label><input type="checkbox" id="mAutoRestore"> 下次启动工作台时自动恢复上次未关闭的虚拟标签页</label></div>
-          <div class="field"><label><input type="checkbox" id="mHideFs"> B站“网页全屏”时隐藏工作台标签栏</label></div>
-          <div class="field"><label><input type="checkbox" id="mDebug"> debug 模式（标签栏出现“日志”）</label></div>
-        </div>
-        <div class="modal-foot">
-          <button class="primary" id="mSave">保存</button>
-          <button id="mCancel">取消</button>
-          <span id="mSaved" style="color:#2e9e44;display:none">已保存</span>
-        </div>
-      </div>
-    </div>
+    ${BiliWsSettingsUI.modalHtml()}
     <div class="drawer-back" id="drawerBack">
       <aside class="drawer" id="drawer">
         <div class="drawer-head">
@@ -667,10 +646,10 @@
   }
 
   function applyTabWidthStyle() {
-    const autoMin = Math.max(30, Number(settings.tabWidthAutoMin) || 44);
+    const autoMin = Math.max(30, Number(settings.tabWidthAutoMin) || 65);
     const max = Math.max(60, Number(settings.tabWidthAutoMax) || 220);
     const fixed = Math.max(60, Number(settings.tabWidthFixed) || 140);
-    const fixedMin = Math.max(30, Number(settings.tabWidthFixedMin) || 44);
+    const fixedMin = Math.max(30, Number(settings.tabWidthFixedMin) || 65);
     shadow.querySelectorAll('.tab').forEach((el) => {
       if (settings.tabWidthMode === 'fixed') {
         el.style.width = fixed + 'px';
@@ -701,8 +680,7 @@
 
   // 标签显示名：有 UP 主时接在标题后面（“标题 - UP主”），没有就退回 BV 号
   function tabLabel(t) {
-    const title = t.partTitle ? `${videoTitle(t)} · ${t.partTitle}` : videoTitle(t);
-    return t.up ? `${title} - ${t.up}` : title;
+    return videoLabel(t);
   }
 
   // 旧版本的状态里可能残留同一个 BV 的多条记录；显示前按 BV 去重，保留最早的位置。
@@ -1583,6 +1561,7 @@
     if (!msg) return;
     if (msg.type === 'SWITCH' && msg.bvid) switchTo(msg.bvid, msg.p);
     else if (msg.type === 'STEP_DOWN') stepDown();
+    else if (msg.type === 'OPEN_SETTINGS') { openSettings(); sendResponse({ ok: true }); }
     // 后台在“收编/找回宿主”之前会问一句：这个标签页现在真的是宿主吗？
     // 只有已经拿到 isHost=true 的页面才回答是，避免把刚加载、其实不是宿主的页面当成宿主。
     else if (msg.type === 'PING') sendResponse({ isHost: confirmedHost && !disabled });
@@ -1675,21 +1654,103 @@
   }
 
   let panelEl = null;
-  function showPanel(text) {
+  let panelTimer = null;
+
+  function fmtLog(log) {
+    const t = new Date(log && log.t);
+    const hh = String(t.getHours()).padStart(2, '0');
+    const mm = String(t.getMinutes()).padStart(2, '0');
+    const ss = String(t.getSeconds()).padStart(2, '0');
+    const ms = String(t.getMilliseconds()).padStart(3, '0');
+    return `[${hh}:${mm}:${ss}.${ms}] [${log && log.s}] ${log && log.m}`;
+  }
+
+  function closeDebugPanel() {
+    if (panelTimer) { clearInterval(panelTimer); panelTimer = null; }
+    if (panelEl) { panelEl.remove(); panelEl = null; }
+  }
+
+  async function refreshDebugPanel() {
+    if (!panelEl) return;
+    try {
+      const got = await chrome.storage.local.get([LOG_KEY, STATE_KEY, 'biliWsDiag']);
+      const syncGot = await chrome.storage.sync.get(SETTINGS_KEY);
+      const logs = Array.isArray(got[LOG_KEY]) ? got[LOG_KEY] : [];
+      const s = syncGot[SETTINGS_KEY] || {};
+      const st = got[STATE_KEY] || {};
+      const meta = panelEl.querySelector('.panel-meta');
+      const diag = panelEl.querySelector('.panel-diag');
+      const logPre = panelEl.querySelector('.panel-logs');
+      if (meta) meta.textContent = `debug=${!!s.debug} 标签=${(st.tabs || []).length} 宿主=${st.hostTabId || '-'} 日志=${logs.length}`;
+      if (diag) diag.textContent = got.biliWsDiag ? JSON.stringify(got.biliWsDiag, null, 2) : '(还没有诊断信息)';
+      if (logPre) logPre.textContent = logs.length ? logs.slice().reverse().map(fmtLog).join('\n') : '(还没有日志)';
+    } catch (e) {
+      const meta = panelEl && panelEl.querySelector('.panel-meta');
+      if (meta) meta.textContent = '读取失败: ' + (e && e.message || e);
+    }
+  }
+
+  async function downloadDebugLog() {
+    const got = await chrome.storage.local.get([LOG_KEY]);
+    const logs = Array.isArray(got[LOG_KEY]) ? got[LOG_KEY] : [];
+    const header = [
+      'Bilibili工作台日志导出',
+      `时间: ${new Date().toISOString()}`,
+      `扩展版本: ${chrome.runtime.getManifest().version}`,
+      `UA: ${navigator.userAgent}`,
+      '',
+    ].join('\n');
+    const text = header + logs.map(fmtLog).join('\n');
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bili-workspace-log-${Date.now()}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function openDebugPanel() {
     if (!panelEl) {
       panelEl = document.createElement('div');
       panelEl.className = 'panel';
-      shadow.appendChild(panelEl);
+      const actions = document.createElement('div');
+      actions.className = 'panel-actions';
+      const button = (label, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.addEventListener('click', fn);
+        return b;
+      };
+      actions.appendChild(button('刷新', () => refreshDebugPanel()));
+      actions.appendChild(button('下载日志', () => downloadDebugLog()));
+      actions.appendChild(button('清空日志', async () => {
+        await chrome.storage.local.set({ [LOG_KEY]: [] }).catch(() => {});
+        refreshDebugPanel();
+      }));
+      const meta = document.createElement('span');
+      meta.className = 'panel-meta';
+      actions.appendChild(meta);
+      actions.appendChild(button('× 关闭', closeDebugPanel));
+      panelEl.appendChild(actions);
+      const h1 = document.createElement('h3');
+      h1.textContent = '诊断';
+      panelEl.appendChild(h1);
+      const diag = document.createElement('pre');
+      diag.className = 'panel-diag';
+      panelEl.appendChild(diag);
+      const h2 = document.createElement('h3');
+      h2.textContent = '日志';
+      panelEl.appendChild(h2);
+      const logs = document.createElement('pre');
+      logs.className = 'panel-logs';
+      panelEl.appendChild(logs);
     }
-    panelEl.textContent = '';
-    const close = document.createElement('span');
-    close.className = 'close';
-    close.textContent = '× 关闭';
-    close.addEventListener('click', () => { panelEl.remove(); panelEl = null; });
-    const pre = document.createElement('div');
-    pre.textContent = text;
-    panelEl.appendChild(close);
-    panelEl.appendChild(pre);
+    shadow.appendChild(panelEl);
+    refreshDebugPanel();
+    if (panelTimer) clearInterval(panelTimer);
+    panelTimer = setInterval(refreshDebugPanel, 2000);
   }
 
 
@@ -1697,28 +1758,8 @@
   function openSettings() {
     const m = shadow.getElementById('modal');
     m.classList.toggle('dark', pageLooksDark());
-    shadow.getElementById('mBrand').value = settings.brandText || '';
-    shadow.getElementById('mMode').value = settings.tabWidthMode;
-    shadow.getElementById('mAutoMin').value = settings.tabWidthAutoMin;
-    shadow.getElementById('mAutoMax').value = settings.tabWidthAutoMax;
-    shadow.getElementById('mFixedMin').value = settings.tabWidthFixedMin;
-    shadow.getElementById('mFixedW').value = settings.tabWidthFixed;
-    shadow.getElementById('mBarTheme').value = settings.barTheme || 'page';
-    shadow.getElementById('mBarColor').value = settings.barColor || '#18191c';
+    BiliWsSettingsUI.fill(shadow, settings);
     shadow.getElementById('mBarColor').disabled = (settings.barTheme || 'page') !== 'fixed';
-    shadow.getElementById('mCloseShortcut').value = settings.closeShortcut;
-    shadow.getElementById('mRestoreShortcut').value = settings.restoreShortcut;
-    shadow.getElementById('mClosedLimit').value = settings.closedLimit;
-    shadow.getElementById('mDrawerShortcut').value = settings.drawerShortcut;
-    shadow.getElementById('mDrawerCover').checked = settings.drawerCover !== false;
-    shadow.getElementById('mNativeMod').value = settings.nativeTabModifier;
-    shadow.getElementById('mKeepNative').checked = !!settings.keepNativeOnOtherPages;
-    shadow.getElementById('mNewMod').value = settings.newTabModifier;
-    shadow.getElementById('mAbsorb').value = settings.absorbSwitch;
-    shadow.getElementById('mAfterCloseAll').value = settings.afterCloseAll;
-    shadow.getElementById('mAutoRestore').checked = !!settings.autoRestoreTabs;
-    shadow.getElementById('mHideFs').checked = !!settings.hideInWebFullscreen;
-    shadow.getElementById('mDebug').checked = !!settings.debug;
     shadow.getElementById('mSaved').style.display = 'none';
     shadow.getElementById('modalBack').classList.add('show');
   }
@@ -1726,31 +1767,9 @@
     shadow.getElementById('modalBack').classList.remove('show');
   }
   async function saveSettings() {
-    const autoMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mAutoMax').value) || 220));
-    const fixedMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mFixedW').value) || 140));
     const next = {
-      brandText: String(shadow.getElementById('mBrand').value || '').trim(),
-      tabWidthMode: shadow.getElementById('mMode').value === 'fixed' ? 'fixed' : 'auto',
-      tabWidthAutoMin: Math.min(autoMax, Math.max(30, Number(shadow.getElementById('mAutoMin').value) || 44)),
-      tabWidthAutoMax: autoMax,
-      tabWidthFixedMin: Math.min(fixedMax, Math.max(30, Number(shadow.getElementById('mFixedMin').value) || 44)),
-      tabWidthFixed: fixedMax,
-      barTheme: ['page', 'system', 'fixed'].includes(shadow.getElementById('mBarTheme').value) ? shadow.getElementById('mBarTheme').value : 'page',
-      barColor: /^#[0-9a-f]{6}$/i.test(shadow.getElementById('mBarColor').value) ? shadow.getElementById('mBarColor').value : '#18191c',
-      closeShortcut: String(shadow.getElementById('mCloseShortcut').value || '').trim() || 'Alt+W',
-      restoreShortcut: String(shadow.getElementById('mRestoreShortcut').value || '').trim() || 'Alt+T',
-      closedLimit: Math.min(200, Math.max(1, Math.round(Number(shadow.getElementById('mClosedLimit').value) || 20))),
-      drawerShortcut: String(shadow.getElementById('mDrawerShortcut').value || '').trim() || 'Alt+Q',
+      ...BiliWsSettingsUI.read(shadow),
       drawerWidth: Math.round(Number(settings.drawerWidth) || 260),
-      drawerCover: shadow.getElementById('mDrawerCover').checked,
-      nativeTabModifier: shadow.getElementById('mNativeMod').value,
-      keepNativeOnOtherPages: shadow.getElementById('mKeepNative').checked,
-      newTabModifier: shadow.getElementById('mNewMod').value,
-      hideInWebFullscreen: shadow.getElementById('mHideFs').checked,
-      debug: shadow.getElementById('mDebug').checked,
-      absorbSwitch: shadow.getElementById('mAbsorb').value,
-      afterCloseAll: shadow.getElementById('mAfterCloseAll').value,
-      autoRestoreTabs: shadow.getElementById('mAutoRestore').checked,
     };
     settings = { ...settings, ...next };
     await chrome.storage.sync.set({ [SETTINGS_KEY]: next });
@@ -1776,11 +1795,12 @@
   shadow.getElementById('modalBack').addEventListener('click', (e) => e.stopPropagation());
 
   shadow.getElementById('opts').addEventListener('click', () => openSettings());
-  shadow.getElementById('logs').addEventListener('click', () => {
+  shadow.getElementById('logs').addEventListener('click', async () => {
     const info = collectDiag();
     dlog('diagnose', info);
-    chrome.runtime.sendMessage({ type: 'SET_DIAG', info }).catch(() => {});
-    chrome.runtime.sendMessage({ type: 'OPEN_DEBUG' }).catch(() => {});
+    await chrome.runtime.sendMessage({ type: 'SET_DIAG', info }).catch(() => {});
+    openDebugPanel();
+    setTimeout(refreshDebugPanel, 150);
   });
 
   // ---------- 垂直标签页：事件 ----------
