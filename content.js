@@ -123,7 +123,8 @@
       .drawer-list .after { box-shadow: inset 0 -3px var(--ws-accent, #fb7299); }
       .drawer-list.moving-groups .ditem { display: none; }
       .drawer-list.moving-groups .dgroup { position: static; cursor: grabbing; }
-      .reset-order { align-self: flex-end; margin: 0 10px 6px; padding: 2px 4px; font: inherit; font-size: 11px;
+      .drawer-head-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+      .reset-order { margin: 0; padding: 0 2px; font: inherit; font-size: 11px; line-height: 1; white-space: nowrap;
         cursor: pointer; color: var(--ws-accent, #fb7299); border: 0; background: transparent; }
       .reset-order:hover { text-decoration: underline; }
       .reset-order:disabled { cursor: default; opacity: .55; text-decoration: none; }
@@ -262,7 +263,10 @@
       <aside class="drawer" id="drawer">
         <div class="drawer-head">
           <span>工作台 · <b id="drawerCount">0</b> 个标签</span>
-          <span class="drawer-close" id="drawerClose" title="关闭（Esc）">×</span>
+          <span class="drawer-head-actions">
+            <button type="button" id="resetOrder" class="reset-order" hidden>恢复默认组序</button>
+            <span class="drawer-close" id="drawerClose" title="关闭（Esc）">×</span>
+          </span>
         </div>
         <div class="drawer-search"><input id="drawerSearch" type="text" placeholder="搜索标题 / UP 主 / BV 号" autocomplete="off"></div>
         <div class="drawer-modes" id="drawerModes">
@@ -270,7 +274,6 @@
           <span class="dmode" data-mode="follow">关注分组</span>
           <span class="dmode" data-mode="up">UP 主</span>
         </div>
-        <button type="button" id="resetOrder" class="reset-order" hidden>恢复默认组序</button>
         <div class="drawer-list" id="drawerList"></div>
         <div class="drawer-resize" id="drawerResize" title="拖动调整宽度"></div>
       </aside>
@@ -816,6 +819,8 @@
   let loadingFollow = false;
   let followFailed = false;
   const foldedGroups = new Set();
+  const drawerRowCache = new Map(); // bvid -> 复用行节点，避免每次打开抽屉都重建缩略图
+  const drawerGroupHeadCache = new Map(); // group key -> 复用组头节点
 
   // B站 封面 CDN 支持 @<宽>w_<高>h_<裁切>c.<格式>，必须缩到 160×96 再用：
   // 一张 1146×716 的原图解压后约 3 MB，70 个标签能吃掉几百 MB，缩略图只要 0.06 MB。
@@ -858,25 +863,18 @@
     });
   }
 
-  function makeDrawerRow(t, group = '') {
+  function createDrawerRow() {
     const row = document.createElement('div');
-    row.className = 'ditem' + (t.bvid === state.active ? ' active' : '');
-    row.dataset.bvid = t.bvid;
-    row.dataset.group = group;
+    row.className = 'ditem';
     const img = document.createElement('img');
     img.draggable = false;
     img.className = 'dcover';
     img.loading = 'lazy';
     img.decoding = 'async';
     img.alt = '';
-    const src = coverThumb(t.cover);
-    if (src) img.src = src;
-    else img.style.visibility = 'hidden';
     img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
     const title = document.createElement('div');
     title.className = 'dtitle';
-    title.textContent = tabLabel(t);
-    title.title = tabLabel(t);
     const close = document.createElement('span');
     close.className = 'dclose';
     close.textContent = '×';
@@ -884,50 +882,122 @@
     row.appendChild(img);
     row.appendChild(title);
     row.appendChild(close);
+    row._cover = img;
+    row._title = title;
     row.addEventListener('click', (ev) => {
+      const bvid = row.dataset.bvid;
+      if (!bvid) return;
       if (ev.target === close) {
         ev.stopPropagation();
-        removeTab(t.bvid);
+        removeTab(bvid);
         return;
       }
-      switchTo(t.bvid);
+      switchTo(bvid);
       closeDrawer();
     });
     return row;
   }
 
-  function appendGroup(list, g) {
-    const folded = foldedGroups.has(g.key);
+  function updateDrawerRow(row, t, group = '') {
+    row.dataset.bvid = t.bvid;
+    row.dataset.group = group;
+    row.classList.toggle('active', t.bvid === state.active);
+    const img = row._cover;
+    const src = coverThumb(t.cover);
+    if (src) {
+      if (img.getAttribute('src') !== src) {
+        img.src = src;
+        img.style.visibility = '';
+      }
+    } else {
+      if (img.hasAttribute('src')) img.removeAttribute('src');
+      img.style.visibility = 'hidden';
+    }
+    const label = tabLabel(t);
+    row._title.textContent = label;
+    row._title.title = label;
+  }
+
+  function drawerRowFor(t, group = '') {
+    let row = drawerRowCache.get(t.bvid);
+    if (!row) {
+      row = createDrawerRow();
+      drawerRowCache.set(t.bvid, row);
+    }
+    updateDrawerRow(row, t, group);
+    return row;
+  }
+
+  function createGroupHead() {
     const head = document.createElement('div');
-    head.className = 'dgroup' + (folded ? ' folded' : '');
-    head.dataset.group = g.key;
+    head.className = 'dgroup';
     const toggle = document.createElement('span');
     toggle.className = 'dgtoggle';
-    toggle.textContent = folded ? '▸' : '▾';
     const name = document.createElement('span');
     name.className = 'dgname';
-    name.textContent = g.name;
     const count = document.createElement('span');
     count.className = 'dgcount';
-    count.textContent = String(g.tabs.length);
     head.appendChild(toggle);
     head.appendChild(name);
     head.appendChild(count);
-    head.title = (folded ? '展开' : '折叠') + ' · 长按并拖动调整组序';
+    head._toggle = toggle;
+    head._name = name;
+    head._count = count;
     head.addEventListener('click', () => {
-      if (folded) foldedGroups.delete(g.key);
-      else foldedGroups.add(g.key);
+      const key = head.dataset.group;
+      if (!key) return;
+      if (foldedGroups.has(key)) foldedGroups.delete(key);
+      else foldedGroups.add(key);
       drawerCursor = -1;
       renderDrawer();
     });
-    list.appendChild(head);
-    if (folded) return;
-    for (const t of g.tabs) list.appendChild(makeDrawerRow(t, g.key));
+    return head;
   }
 
-  function renderDrawer() {
+  function updateGroupHead(head, g) {
+    const folded = foldedGroups.has(g.key);
+    head.dataset.group = g.key;
+    head.classList.toggle('folded', folded);
+    head._toggle.textContent = folded ? '▸' : '▾';
+    head._name.textContent = g.name;
+    head._count.textContent = String(g.tabs.length);
+    head.title = (folded ? '点击展开' : '点击折叠') + ' · 长按并拖动调整组序';
+  }
+
+  function drawerGroupHeadFor(g) {
+    let head = drawerGroupHeadCache.get(g.key);
+    if (!head) {
+      head = createGroupHead();
+      drawerGroupHeadCache.set(g.key, head);
+    }
+    updateGroupHead(head, g);
+    return head;
+  }
+
+  function pruneDrawerCache() {
+    const live = new Set(state.tabs.map((t) => t.bvid));
+    for (const [bvid, row] of drawerRowCache) {
+      if (live.has(bvid)) continue;
+      row.remove();
+      drawerRowCache.delete(bvid);
+    }
+    if (!groupedMode(state.sortMode)) {
+      for (const [, head] of drawerGroupHeadCache) head.remove();
+      drawerGroupHeadCache.clear();
+      return;
+    }
+    const liveGroups = new Set(tabGroups(state).map((g) => g.key));
+    for (const [key, head] of drawerGroupHeadCache) {
+      if (liveGroups.has(key)) continue;
+      head.remove();
+      drawerGroupHeadCache.delete(key);
+    }
+  }
+
+  function renderDrawer(scrollActive = false) {
     if (sortDrag) { renderAfterDrag = true; return; }
     const list = drawerList;
+    const prevScroll = list.scrollTop;
     const q = shadow.getElementById('drawerSearch').value.trim().toLowerCase();
     shadow.getElementById('drawerCount').textContent = state.tabs.length;
     shadow.querySelectorAll('.dmode').forEach(el => {
@@ -938,6 +1008,7 @@
     const reset = shadow.getElementById('resetOrder');
     reset.hidden = !groupedMode(state.sortMode);
     reset.disabled = !!q || !state.groupOrder?.[state.sortMode] || !groupDataReady(state);
+    pruneDrawerCache();
     list.textContent = '';
     list.classList.toggle('no-cover', settings.drawerCover === false);
     const items = state.tabs.filter((t) => {
@@ -953,7 +1024,7 @@
       return;
     }
     if (!groupedMode(state.sortMode)) {
-      items.forEach(t => list.appendChild(makeDrawerRow(t)));
+      items.forEach(t => list.appendChild(drawerRowFor(t)));
     } else {
       const follow = state.sortMode === 'follow';
       if (q || !groupDataReady(state) || (follow && (loadingFollow || followFailed || !state.followIndex?.loggedIn))) {
@@ -964,11 +1035,19 @@
           !groupDataReady(state) || loadingFollow ? '正在读取分组资料…' : '未登录 B 站，全部归入未分组';
         list.appendChild(note);
       }
-      for (const g of tabGroups({ ...state, tabs: items })) appendGroup(list, g);
+      for (const g of tabGroups({ ...state, tabs: items })) {
+        list.appendChild(drawerGroupHeadFor(g));
+        if (foldedGroups.has(g.key)) continue;
+        for (const t of g.tabs) list.appendChild(drawerRowFor(t, g.key));
+      }
     }
     markCursor(list);
-    const activeRow = list.querySelector('.ditem.active');
-    if (activeRow) scrollRowIntoView(list, activeRow);
+    if (scrollActive) {
+      const activeRow = list.querySelector('.ditem.active');
+      if (activeRow) scrollRowIntoView(list, activeRow);
+    } else {
+      list.scrollTop = prevScroll;
+    }
   }
 
   async function ensureTabInfo() {
@@ -1005,7 +1084,7 @@
     drawerCursor = -1;
     shadow.getElementById('drawerBack').classList.add('show');
     applyDrawerWidth();
-    renderDrawer();
+    renderDrawer(true);
     dlog('drawer open', state.tabs.length, state.sortMode);
     await ensureTabInfo();
     if (state.sortMode === 'follow') {
