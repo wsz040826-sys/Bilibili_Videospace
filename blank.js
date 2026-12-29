@@ -199,11 +199,17 @@ $('modalBack').addEventListener('mouseup', (e) => {
   if (modalDownOnBack && e.target === $('modalBack')) closeSettings();
   modalDownOnBack = false;
 });
+function isTypingTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
 document.addEventListener('keydown', async (e) => {
   if ($('modalBack').classList.contains('show')) {
     if (e.key === 'Escape') { e.preventDefault(); closeSettings(); }
     return;
   }
+  if (isTypingTarget(e.target)) return;
   if (e.repeat || !matchCombo(settings.restoreShortcut, e)) return;
   e.preventDefault();
   const resp = await chrome.runtime.sendMessage({ type: 'RESTORE_TAB' });

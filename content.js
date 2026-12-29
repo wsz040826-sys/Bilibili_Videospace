@@ -1241,9 +1241,19 @@
     target.classList.add(d.after ? 'after' : 'before');
   }
 
+  // 拖动整组时让组头跟随指针；只移动现有节点，不创建副本，内存开销可忽略。
+  function placeGroupHeader(d, y) {
+    if (d.action !== 'group' || !d.el || y < 0) return;
+    const layoutTop = d.el.getBoundingClientRect().top - d.translateY;
+    const next = y - d.grabOffsetY - layoutTop;
+    d.translateY = next;
+    d.el.style.transform = `translateY(${next}px)`;
+  }
+
   function previewDrop(x, y) {
     const d = sortDrag;
     cancelAnimationFrame(d.frame);
+    placeGroupHeader(d, y);
     locateDrop(d, x, y);
     if (d.top && groupedMode(d.mode)) return;
     const list = d.top ? tabsEl : drawerList;
@@ -1258,6 +1268,7 @@
       const pos = list[prop];
       list[prop] += step;
       if (pos === list[prop]) return;
+      placeGroupHeader(d, y);
       locateDrop(d, x, y);
       d.frame = requestAnimationFrame(scroll);
     };
@@ -1271,6 +1282,10 @@
     d.el.classList.remove('dragging');
     d.target?.classList.remove('before', 'after');
     if (d.action === 'group') {
+      d.el.style.transform = '';
+      d.el.style.pointerEvents = '';
+      d.el.style.position = '';
+      d.el.style.zIndex = '';
       drawerList.classList.remove('moving-groups');
       drawerList.style.paddingTop = '';
       drawerList.scrollTop = d.scrollTop;
@@ -1335,17 +1350,23 @@
       if (group && e.timeStamp - time < 240) return;
       pendingPress = null;
       drawerList.setPointerCapture(e.pointerId);
+      const grabOffsetY = group ? e.clientY - el.getBoundingClientRect().top : 0;
       sortDrag = { el, mode: state.sortMode, action: group ? 'group' : 'tab', pointer: e.pointerId,
-        group: el.dataset.group, source: group ? el.dataset.group : el.dataset.bvid, scrollTop: drawerList.scrollTop };
+        group: el.dataset.group, source: group ? el.dataset.group : el.dataset.bvid, scrollTop: drawerList.scrollTop,
+        grabOffsetY, translateY: 0 };
       el.classList.add('dragging');
       if (group) {
         // 只临时收起视频行。长列表变短时，让拖动的组头仍停在指针附近。
+        el.style.pointerEvents = 'none';
+        el.style.position = 'relative';
+        el.style.zIndex = '2';
         const oldTop = el.getBoundingClientRect().top;
         drawerList.classList.add('moving-groups');
         drawerList.scrollTop = 0;
         const offset = oldTop - el.getBoundingClientRect().top;
         if (offset > 0) drawerList.style.paddingTop = offset + 'px';
         else drawerList.scrollTop = -offset;
+        placeGroupHeader(sortDrag, e.clientY);
       }
     }
     if (sortDrag?.pointer === e.pointerId) previewDrop(e.clientX, e.clientY);
