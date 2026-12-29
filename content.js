@@ -170,6 +170,9 @@
       .ditem { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
       .ditem:hover, .ditem.cursor { background: var(--ws-tab-hover, #2c3036); }
       .ditem.active { background: var(--ws-tab-active-bg, #33232a); box-shadow: inset 2px 0 0 var(--ws-accent, #fb7299); }
+      /* 当前播放行自带左侧选中条，必须保留它并同时显示上下拖放指示线 */
+      .drawer-list .ditem.active.before { box-shadow: inset 0 3px 0 var(--ws-accent, #fb7299), inset 2px 0 0 var(--ws-accent, #fb7299); }
+      .drawer-list .ditem.active.after { box-shadow: inset 0 -3px 0 var(--ws-accent, #fb7299), inset 2px 0 0 var(--ws-accent, #fb7299); }
       .dcover { width: 40px; height: 24px; border-radius: 4px; object-fit: cover; flex: 0 0 auto; background: var(--ws-tab-bg, #23262b); }
       .drawer-list.no-cover .dcover { display: none; }
       .dtitle { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
