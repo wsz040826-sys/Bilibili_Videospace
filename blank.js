@@ -305,7 +305,17 @@ document.addEventListener('keydown', async (e) => {
 (async () => {
   await loadSettings();
   await render();
+  if (location.hash === '#settings=1') {
+    openSettings();
+    history.replaceState(null, '', location.pathname + '?workspace=1');
+  }
 })();
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === 'OPEN_SETTINGS') {
+    openSettings();
+    sendResponse({ ok: true });
+  }
+});
 // 浏览器重启后空白工作台标签页可能被会话恢复出来：重新登记成宿主，
 // 否则之后打开的视频会另开一个工作台标签，旧空白页变成没人管的游离标签。
 chrome.runtime.sendMessage({ type: 'CLAIM_BLANK_HOST' }).catch(() => {});
