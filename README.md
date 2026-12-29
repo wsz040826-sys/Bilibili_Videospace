@@ -4,7 +4,7 @@
 > 除了页面顶部多一条标签栏，其余界面和功能完全还是 B站 自己的。
 > 同时开启大量视频页时大幅度节省内存。
 
-[![Version](https://img.shields.io/badge/version-1.5.0-fb7299)](https://github.com/wsz040826-sys/Bilibili_Videospace)
+[![Version](https://img.shields.io/badge/version-1.5.1-fb7299)](https://github.com/wsz040826-sys/Bilibili_Videospace)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Manifest](https://img.shields.io/badge/Manifest-V3-brightgreen)](https://developer.chrome.com/docs/extensions/develop/migrate)
 [![Platform](https://img.shields.io/badge/Edge%20%7C%20Chromium-Windows%20%7C%20macOS%20%7C%20Linux-00aeec)](https://github.com/wsz040826-sys/Bilibili_Videospace#安装)
@@ -63,7 +63,7 @@
 | 新标签页从开始加载 → 被扩展拦截并归并 | **约 0.3–0.5 秒**（页面尚未加载完就被关闭） |
 | 工作台内切换虚拟标签（点击 → 新视频内容生效） | **约 1–3 秒**（取决于网络与 B站 数据接口；全程不完整刷新页面） |
 
-## 1.5.0 体积与代码量
+## 1.5.1 体积与代码量
 
 | 指标 | 统计结果 |
 |---|---|
@@ -201,6 +201,7 @@ assets/                icon 和 README 截图
 
 ## 更新记录
 
+- **1.5.1**　修复拖组时组头未跟随指针的问题（现拖动组头会跟随指针，拖到列表边缘会自动滚动）；空白工作台的恢复快捷键在输入框聚焦时不再触发。同步更新 1.5.1 的体积与代码量数据。
 - **1.5.0**　顶栏与垂直标签页同步排序。支持自由拖动、组内和整组排序，关注分组与 UP 主可分别记住或重置组序。恢复视频时按新开排列，保留原分集。空白工作台支持用恢复快捷键重新打开全部最近关闭的视频。
 - **1.4.6**：修复同一 BV 有多个来源页批量归并时，单个来源页跳走或关闭会导致已成功收进的分集被一并撤销的问题；现在只回滚失败项，保留成功关闭来源页对应的分集，全部失败时保持原列表。
 - **1.4.5**：新增多 P 视频选集记忆：标签栏显示当前集/总集数，切换、拖出、最近关闭和空白页粘贴链接都会保留集数，支持按分集标题搜索；同一 BV 的站内切换使用页面自身的 `switchVideo()`，无法原地切换时按带 `?p=` 的链接整页打开。
