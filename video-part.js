@@ -16,3 +16,8 @@ function videoTitle(tab) {
   if (tab.partCount > 1) return `P${p}/${tab.partCount} · ${title}`;
   return p > 1 ? `P${p} · ${title}` : title;
 }
+
+function videoLabel(tab) {
+  const title = tab.partTitle ? `${videoTitle(tab)} · ${tab.partTitle}` : videoTitle(tab);
+  return tab.up ? `${title} - ${tab.up}` : title;
+}

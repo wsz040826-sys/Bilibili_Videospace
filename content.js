@@ -14,9 +14,9 @@
 
   const DEFAULT_SETTINGS = {
     tabWidthMode: 'auto',
-    tabWidthAutoMin: 44,
+    tabWidthAutoMin: 65,
     tabWidthAutoMax: 220,
-    tabWidthFixedMin: 44,
+    tabWidthFixedMin: 65,
     tabWidthFixed: 140,
     brandText: '工作台',
     closeShortcut: 'Alt+W',
@@ -109,7 +109,7 @@
         display: inline-flex; align-items: center; gap: 6px;
         height: 24px; padding: 0 8px; border-radius: 5px;
         background: var(--ws-tab-bg, #23262b); color: var(--ws-fg, #e5e6e8); cursor: pointer;
-        flex: 0 1 auto; min-width: 44px; border: 1px solid transparent;
+        flex: 0 1 auto; min-width: 65px; border: 1px solid transparent;
         overflow: hidden;
       }
       .tab:hover { background: var(--ws-tab-hover, #2c3036); }
@@ -253,50 +253,7 @@
       <span class="tool" id="logs">日志</span>
       <span class="tool" id="opts" title="工作台设置">⚙</span>
     </div>
-    <div class="modal-back" id="modalBack">
-      <div class="modal" id="modal">
-        <div class="modal-head"><span>工作台设置</span><span class="modal-close" id="modalClose">×</span></div>
-        <div class="modal-body">
-          <details class="settings-group" open>
-            <summary>外观与标签宽度</summary>
-            <div class="field"><label>左侧文字</label><input type="text" id="mBrand" maxlength="24"></div>
-            <div class="field"><label>标签宽度模式</label><select id="mMode"><option value="auto">按标题自适应（含最小/最大宽度）</option><option value="fixed">固定宽度</option></select></div>
-            <div class="field"><label>按标题自适应模式：单个标签最小宽度（px）</label><input type="number" id="mAutoMin" min="30" max="600" step="1"></div>
-            <div class="field"><label>按标题自适应模式：单个标签最大宽度（px）</label><input type="number" id="mAutoMax" min="60" max="600" step="10"></div>
-            <div class="field"><label>固定宽度模式：每个标签最小宽度（px）</label><input type="number" id="mFixedMin" min="30" max="600" step="1"></div>
-            <div class="field"><label>固定宽度模式：每个标签最大宽度（px）</label><input type="number" id="mFixedW" min="60" max="600" step="10"></div>
-            <div class="field"><label>标签栏颜色</label><div class="row-inline"><select id="mBarTheme"><option value="page">跟随当前页面设置</option><option value="system">跟随浏览器深浅色</option><option value="fixed">固定颜色</option></select><input type="color" id="mBarColor" title="固定颜色（仅“固定颜色”模式生效）"></div></div>
-            <div class="field"><label><input type="checkbox" id="mHideFs"> B站“网页全屏”时隐藏工作台标签栏</label></div>
-          </details>
-          <details class="settings-group" open>
-            <summary>标签行为与最近关闭</summary>
-            <div class="field"><label>浏览器原生打开（工作台不拦截）</label><select id="mNativeMod"><option value="ctrl">Ctrl / Cmd + 点击</option><option value="shift">Shift + 点击</option><option value="alt">Alt + 点击（Chrome 会吞掉）</option><option value="none">不设置</option></select></div>
-            <div class="field"><label><input type="checkbox" id="mKeepNative"> 在动态 / 首页 / 搜索页 Ctrl+点击时保持浏览器原生标签页（不自动收进工作台）</label><div class="hint">默认关闭：这些页面上 Ctrl+点击打开的视频仍会收进工作台。</div></div>
-            <div class="field"><label>在工作台新开虚拟标签（不切过去）</label><select id="mNewMod"><option value="shift">Shift + 点击</option><option value="ctrl">Ctrl / Cmd + 点击</option><option value="alt">Alt + 点击（Chrome 会吞掉）</option><option value="none">不设置</option></select></div>
-            <div class="field"><label>同时收进多个视频时</label><select id="mAbsorb"><option value="last">切换到最后一个打开的视频</option><option value="first">保持第一个打开的视频</option></select></div>
-            <div class="field"><label>关闭全部虚拟标签后</label><select id="mAfterCloseAll"><option value="empty">显示空工作台界面</option><option value="closeTab">关闭本标签页</option></select></div>
-            <div class="field"><label><input type="checkbox" id="mAutoRestore"> 下次启动工作台时自动恢复上次未关闭的虚拟标签页</label></div>
-            <div class="field"><label>最近关闭容量（条，批量关闭算一条）</label><input type="number" id="mClosedLimit" min="1" max="200" step="1"></div>
-          </details>
-          <details class="settings-group" open>
-            <summary>快捷键与垂直标签页</summary>
-            <div class="field"><label>关闭当前虚拟标签（快捷键）</label><input type="text" id="mCloseShortcut" placeholder="Alt+W"></div>
-            <div class="field"><label>恢复刚关闭的虚拟标签（快捷键）</label><input type="text" id="mRestoreShortcut" placeholder="Alt+T"></div>
-            <div class="field"><label>垂直标签页（快捷键）</label><input type="text" id="mDrawerShortcut" placeholder="Alt+Q"></div>
-            <div class="field"><label><input type="checkbox" id="mDrawerCover"> 垂直标签页显示封面缩略图</label><div class="hint">用 B 站 CDN 的 160×96 缩略图，几十个标签也只占几 MB。</div></div>
-          </details>
-          <details class="settings-group">
-            <summary>调试</summary>
-            <div class="field"><label><input type="checkbox" id="mDebug"> debug 模式（标签栏出现“日志”）</label></div>
-          </details>
-        </div>
-        <div class="modal-foot">
-          <button class="primary" id="mSave">保存</button>
-          <button id="mCancel">取消</button>
-          <span id="mSaved" style="color:#2e9e44;display:none">已保存</span>
-        </div>
-      </div>
-    </div>
+    ${BiliWsSettingsUI.modalHtml()}
     <div class="drawer-back" id="drawerBack">
       <aside class="drawer" id="drawer">
         <div class="drawer-head">
@@ -689,10 +646,10 @@
   }
 
   function applyTabWidthStyle() {
-    const autoMin = Math.max(30, Number(settings.tabWidthAutoMin) || 44);
+    const autoMin = Math.max(30, Number(settings.tabWidthAutoMin) || 65);
     const max = Math.max(60, Number(settings.tabWidthAutoMax) || 220);
     const fixed = Math.max(60, Number(settings.tabWidthFixed) || 140);
-    const fixedMin = Math.max(30, Number(settings.tabWidthFixedMin) || 44);
+    const fixedMin = Math.max(30, Number(settings.tabWidthFixedMin) || 65);
     shadow.querySelectorAll('.tab').forEach((el) => {
       if (settings.tabWidthMode === 'fixed') {
         el.style.width = fixed + 'px';
@@ -723,8 +680,7 @@
 
   // 标签显示名：有 UP 主时接在标题后面（“标题 - UP主”），没有就退回 BV 号
   function tabLabel(t) {
-    const title = t.partTitle ? `${videoTitle(t)} · ${t.partTitle}` : videoTitle(t);
-    return t.up ? `${title} - ${t.up}` : title;
+    return videoLabel(t);
   }
 
   // 旧版本的状态里可能残留同一个 BV 的多条记录；显示前按 BV 去重，保留最早的位置。
@@ -1802,28 +1758,8 @@
   function openSettings() {
     const m = shadow.getElementById('modal');
     m.classList.toggle('dark', pageLooksDark());
-    shadow.getElementById('mBrand').value = settings.brandText || '';
-    shadow.getElementById('mMode').value = settings.tabWidthMode;
-    shadow.getElementById('mAutoMin').value = settings.tabWidthAutoMin;
-    shadow.getElementById('mAutoMax').value = settings.tabWidthAutoMax;
-    shadow.getElementById('mFixedMin').value = settings.tabWidthFixedMin;
-    shadow.getElementById('mFixedW').value = settings.tabWidthFixed;
-    shadow.getElementById('mBarTheme').value = settings.barTheme || 'page';
-    shadow.getElementById('mBarColor').value = settings.barColor || '#18191c';
+    BiliWsSettingsUI.fill(shadow, settings);
     shadow.getElementById('mBarColor').disabled = (settings.barTheme || 'page') !== 'fixed';
-    shadow.getElementById('mCloseShortcut').value = settings.closeShortcut;
-    shadow.getElementById('mRestoreShortcut').value = settings.restoreShortcut;
-    shadow.getElementById('mClosedLimit').value = settings.closedLimit;
-    shadow.getElementById('mDrawerShortcut').value = settings.drawerShortcut;
-    shadow.getElementById('mDrawerCover').checked = settings.drawerCover !== false;
-    shadow.getElementById('mNativeMod').value = settings.nativeTabModifier;
-    shadow.getElementById('mKeepNative').checked = !!settings.keepNativeOnOtherPages;
-    shadow.getElementById('mNewMod').value = settings.newTabModifier;
-    shadow.getElementById('mAbsorb').value = settings.absorbSwitch;
-    shadow.getElementById('mAfterCloseAll').value = settings.afterCloseAll;
-    shadow.getElementById('mAutoRestore').checked = !!settings.autoRestoreTabs;
-    shadow.getElementById('mHideFs').checked = !!settings.hideInWebFullscreen;
-    shadow.getElementById('mDebug').checked = !!settings.debug;
     shadow.getElementById('mSaved').style.display = 'none';
     shadow.getElementById('modalBack').classList.add('show');
   }
@@ -1831,31 +1767,9 @@
     shadow.getElementById('modalBack').classList.remove('show');
   }
   async function saveSettings() {
-    const autoMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mAutoMax').value) || 220));
-    const fixedMax = Math.min(600, Math.max(60, Number(shadow.getElementById('mFixedW').value) || 140));
     const next = {
-      brandText: String(shadow.getElementById('mBrand').value || '').trim(),
-      tabWidthMode: shadow.getElementById('mMode').value === 'fixed' ? 'fixed' : 'auto',
-      tabWidthAutoMin: Math.min(autoMax, Math.max(30, Number(shadow.getElementById('mAutoMin').value) || 44)),
-      tabWidthAutoMax: autoMax,
-      tabWidthFixedMin: Math.min(fixedMax, Math.max(30, Number(shadow.getElementById('mFixedMin').value) || 44)),
-      tabWidthFixed: fixedMax,
-      barTheme: ['page', 'system', 'fixed'].includes(shadow.getElementById('mBarTheme').value) ? shadow.getElementById('mBarTheme').value : 'page',
-      barColor: /^#[0-9a-f]{6}$/i.test(shadow.getElementById('mBarColor').value) ? shadow.getElementById('mBarColor').value : '#18191c',
-      closeShortcut: String(shadow.getElementById('mCloseShortcut').value || '').trim() || 'Alt+W',
-      restoreShortcut: String(shadow.getElementById('mRestoreShortcut').value || '').trim() || 'Alt+T',
-      closedLimit: Math.min(200, Math.max(1, Math.round(Number(shadow.getElementById('mClosedLimit').value) || 20))),
-      drawerShortcut: String(shadow.getElementById('mDrawerShortcut').value || '').trim() || 'Alt+Q',
+      ...BiliWsSettingsUI.read(shadow),
       drawerWidth: Math.round(Number(settings.drawerWidth) || 260),
-      drawerCover: shadow.getElementById('mDrawerCover').checked,
-      nativeTabModifier: shadow.getElementById('mNativeMod').value,
-      keepNativeOnOtherPages: shadow.getElementById('mKeepNative').checked,
-      newTabModifier: shadow.getElementById('mNewMod').value,
-      hideInWebFullscreen: shadow.getElementById('mHideFs').checked,
-      debug: shadow.getElementById('mDebug').checked,
-      absorbSwitch: shadow.getElementById('mAbsorb').value,
-      afterCloseAll: shadow.getElementById('mAfterCloseAll').value,
-      autoRestoreTabs: shadow.getElementById('mAutoRestore').checked,
     };
     settings = { ...settings, ...next };
     await chrome.storage.sync.set({ [SETTINGS_KEY]: next });

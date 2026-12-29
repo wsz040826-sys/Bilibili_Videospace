@@ -1050,12 +1050,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const state = await readState();
       const closed = Array.isArray(state.closed) ? state.closed : [];
       if (!closed.length) return sendResponse({ ok: false, state });
-      if (!state.tabs.length) {
-        // 空工作台：把“最近关闭”的全部恢复
-        for (const entry of closed.splice(0)) reopenClosedEntry(state, entry);
-      } else {
-        reopenClosedEntry(state, closed.pop());
-      }
+      // 每次只恢复最近的一条：单个标签恢复一个；批量组恢复整组。
+      reopenClosedEntry(state, closed.pop());
       await writeState(state);
       sendResponse({ ok: true, state, bvid: state.active });
     });

@@ -4,13 +4,15 @@ const STATE_KEY = 'biliWsState';
 const SETTINGS_KEY = 'biliWsSettings';
 const DEFAULTS = {
   tabWidthMode: 'auto',
-  tabWidthAutoMin: 44,
+  tabWidthAutoMin: 65,
   tabWidthAutoMax: 220,
-  tabWidthFixedMin: 44,
+  tabWidthFixedMin: 65,
   tabWidthFixed: 140,
   brandText: '工作台',
   closeShortcut: 'Alt+W',
   restoreShortcut: 'Alt+T',
+  drawerShortcut: 'Alt+Q',
+  drawerCover: true,
   nativeTabModifier: 'ctrl',
   keepNativeOnOtherPages: false, // 动态/首页/搜索页 Ctrl+点击：true=保持原生标签页，false=照常收进工作台
   newTabModifier: 'shift',
@@ -27,6 +29,7 @@ const DEFAULTS = {
 let settings = { ...DEFAULTS };
 
 const $ = (id) => document.getElementById(id);
+$('settingsRoot').innerHTML = BiliWsSettingsUI.modalHtml();
 const bvidOf = (s) => {
   const m = String(s || '').match(/BV[0-9A-Za-z]+/);
   return m ? m[0] : null;
@@ -122,7 +125,7 @@ async function render() {
   if (!closed.length) return;
   const h = document.createElement('div');
   h.className = 'hint';
-  h.textContent = '最近关闭 · ' + settings.restoreShortcut + ' 全部重新打开';
+  h.textContent = '最近关闭 · ' + settings.restoreShortcut + ' 恢复标签页';
   box.appendChild(h);
   const limit = Math.max(1, Math.min(200, Number(settings.closedLimit) || 20));
   closed.slice(-limit).reverse().forEach((entry, index) => {
@@ -135,8 +138,8 @@ async function render() {
       row.className = 'item group';
       const t = document.createElement('span');
       t.className = 't';
-      t.textContent = (expanded ? '▾ ' : '▸ ') + items.length + ' 个标签 · ' + videoTitle(items[0]);
-      t.title = items.map((x) => videoTitle(x)).join('\n');
+      t.textContent = (expanded ? '▾ ' : '▸ ') + items.length + ' 个标签 · ' + videoLabel(items[0]);
+      t.title = items.map((x) => videoLabel(x)).join('\n');
       const b = document.createElement('span');
       b.className = 'r';
       b.textContent = '恢复全部';
@@ -161,10 +164,10 @@ async function render() {
       if (!expanded) return;
       items.forEach((item) => {
         const sub = document.createElement('div');
-        sub.className = 'item sub';
+        sub.className = 'item closed-sub';
         const subTitle = document.createElement('span');
         subTitle.className = 't';
-        subTitle.textContent = videoTitle(item);
+        subTitle.textContent = videoLabel(item);
         const sb = document.createElement('span');
         sb.className = 'r';
         sb.textContent = '恢复';
@@ -183,7 +186,7 @@ async function render() {
     row.className = 'item';
     const t = document.createElement('span');
     t.className = 't';
-    t.textContent = videoTitle(item);
+    t.textContent = videoLabel(item);
     const b = document.createElement('span');
     b.className = 'r';
     b.textContent = '恢复';
@@ -206,54 +209,14 @@ function openInput() {
 
 // ---------- 设置弹窗（与内容脚本里的弹窗一致） ----------
 function openSettings() {
-  $('mBrand').value = settings.brandText || '';
-  $('mMode').value = settings.tabWidthMode;
-  $('mAutoMin').value = settings.tabWidthAutoMin;
-  $('mAutoMax').value = settings.tabWidthAutoMax;
-  $('mFixedMin').value = settings.tabWidthFixedMin;
-  $('mFixedW').value = settings.tabWidthFixed;
-  $('mBarTheme').value = settings.barTheme || 'page';
-  $('mBarColor').value = settings.barColor || '#18191c';
+  BiliWsSettingsUI.fill(document, settings);
   $('mBarColor').disabled = (settings.barTheme || 'page') !== 'fixed';
-  $('mCloseShortcut').value = settings.closeShortcut;
-  $('mRestoreShortcut').value = settings.restoreShortcut;
-  $('mClosedLimit').value = settings.closedLimit;
-  $('mNativeMod').value = settings.nativeTabModifier;
-  $('mKeepNative').checked = !!settings.keepNativeOnOtherPages;
-  $('mNewMod').value = settings.newTabModifier;
-  $('mAbsorb').value = settings.absorbSwitch;
-  $('mAfterCloseAll').value = settings.afterCloseAll;
-  $('mAutoRestore').checked = !!settings.autoRestoreTabs;
-  $('mHideFs').checked = !!settings.hideInWebFullscreen;
-  $('mDebug').checked = !!settings.debug;
-  $('saved').style.display = 'none';
+  $('mSaved').style.display = 'none';
   $('modalBack').classList.add('show');
 }
 function closeSettings() { $('modalBack').classList.remove('show'); }
 async function saveSettings() {
-  const autoMax = Math.min(600, Math.max(60, Number($('mAutoMax').value) || 220));
-  const fixedMax = Math.min(600, Math.max(60, Number($('mFixedW').value) || 140));
-  const next = {
-    brandText: String($('mBrand').value || '').trim(),
-    tabWidthMode: $('mMode').value === 'fixed' ? 'fixed' : 'auto',
-    tabWidthAutoMin: Math.min(autoMax, Math.max(30, Number($('mAutoMin').value) || 44)),
-    tabWidthAutoMax: autoMax,
-    tabWidthFixedMin: Math.min(fixedMax, Math.max(30, Number($('mFixedMin').value) || 44)),
-    tabWidthFixed: fixedMax,
-    barTheme: ['page', 'system', 'fixed'].includes($('mBarTheme').value) ? $('mBarTheme').value : 'page',
-    barColor: /^#[0-9a-f]{6}$/i.test($('mBarColor').value) ? $('mBarColor').value : '#18191c',
-    closeShortcut: String($('mCloseShortcut').value || '').trim() || 'Alt+W',
-    restoreShortcut: String($('mRestoreShortcut').value || '').trim() || 'Alt+T',
-    closedLimit: Math.min(200, Math.max(1, Math.round(Number($('mClosedLimit').value) || 20))),
-    nativeTabModifier: $('mNativeMod').value,
-    keepNativeOnOtherPages: $('mKeepNative').checked,
-    newTabModifier: $('mNewMod').value,
-    absorbSwitch: $('mAbsorb').value,
-    afterCloseAll: $('mAfterCloseAll').value,
-    autoRestoreTabs: $('mAutoRestore').checked,
-    hideInWebFullscreen: $('mHideFs').checked,
-    debug: $('mDebug').checked,
-  };
+  const next = { ...settings, ...BiliWsSettingsUI.read(document) };
   settings = { ...settings, ...next };
   await chrome.storage.sync.set({ [SETTINGS_KEY]: next });
   applyBarHeight();
@@ -261,8 +224,8 @@ async function saveSettings() {
   const brand = String(settings.brandText || '').trim();
   $('brand').textContent = brand;
   $('brand').style.display = brand ? '' : 'none';
-  $('saved').style.display = 'inline';
-  setTimeout(() => { $('saved').style.display = 'none'; }, 1500);
+  $('mSaved').style.display = 'inline';
+  setTimeout(() => { $('mSaved').style.display = 'none'; }, 1500);
 }
 
 // ---------- 事件 ----------
